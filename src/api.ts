@@ -36,6 +36,16 @@ export type NowPlaying = {
 
 export type StartApp = { name: string; target: string; aumid?: string | null };
 export type JumpItem = { name: string; path: string };
+/** An app's jump-list task (or an entry in one of the app's own categories, when category is set). */
+export type JumpTask = {
+  name: string;
+  target: string;
+  args: string;
+  icon: string | null;
+  category: string | null;
+  file: string;
+  index: number;
+};
 export type Game = {
   id: string;
   name: string;
@@ -106,6 +116,8 @@ export const api = {
   pinFromApp: (name: string, aumid: string) => invoke<Pin>("pin_from_app", { name, aumid }),
   jumpList: (aumid?: string, exe?: string) => invoke<JumpItem[]>("jump_list", { aumid, exe }),
   openWith: (exe: string | undefined, path: string) => invoke<void>("open_with", { exe, path }),
+  jumpTasks: (aumid?: string, exe?: string) => invoke<JumpTask[]>("jump_tasks", { aumid, exe }),
+  runJumpTask: (t: JumpTask) => invoke<void>("run_jump_task", { file: t.file, index: t.index, name: t.name }),
   power: (action: PowerAction) => invoke<void>("power", { action }),
   logMessage: (message: string) => invoke<void>("log_message", { message }),
   listGames: () => invoke<Game[]>("list_games"),

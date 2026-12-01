@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+﻿import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -9,6 +9,7 @@ import {
   SYSTEM_LINKS,
   type HitRect,
   type JumpItem,
+  type JumpTask,
   type NowPlaying,
   type Pin,
   type PowerAction,
@@ -596,6 +597,17 @@ const PANEL_W: Partial<Record<string, number>> = {
 };
 const panelWidth = (p: string) => PANEL_W[p] ?? 340;
 
+/** An app's jump-list entries as [heading, entries]: its Tasks first, then its own categories. */
+function groupTasks(tasks: JumpTask[]): [string, JumpTask[]][] {
+  const groups = new Map<string, JumpTask[]>();
+  for (const t of tasks.filter((t) => !t.category)) groups.set("Tasks", [...(groups.get("Tasks") ?? []), t]);
+  for (const t of tasks.filter((t) => t.category)) {
+    const key = t.category!;
+    groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
+  return [...groups.entries()];
+}
+
 // ---------- the dock ----------
 
 export default function App() {
@@ -625,6 +637,7 @@ export default function App() {
   const update = useUpdate(settings.autoUpdate);
   const [updating, setUpdating] = useState(false);
   const [jump, setJump] = useState<JumpItem[]>([]);
+  const [tasks, setTasks] = useState<JumpTask[]>([]);
   const { wifi, refresh: refreshWifi } = useWifi(panel === "wifi");
 
   // Load pinned apps, and reload whenever the settings window changes them.
@@ -840,15 +853,27 @@ export default function App() {
     });
   };
 
-  // Jump list (recent files) for the app whose right-click menu is open.
+  // Jump list (the app's tasks, its own categories, and recent files) for the app whose
+  // right-click menu is open.
   useEffect(() => {
     setJump([]);
+    setTasks([]);
     if (panel !== "appmenu" || !menuEntry) return;
     const e = menuEntry;
+    let live = true;
     api.jumpList(e.aumid, e.programPath).then((items) => {
+      if (!live) return;
       setJump(items);
       want(items.map((i) => i.path));
     });
+    api.jumpTasks(e.aumid, e.programPath).then((items) => {
+      if (!live) return;
+      setTasks(items);
+      want(items.filter((t) => !t.icon).map((t) => t.target));
+    });
+    return () => {
+      live = false;
+    };
   }, [panel, menuKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ----- pinning -----
@@ -1191,6 +1216,27 @@ export default function App() {
     panelEl = (
       <div className="panel anchored menu-panel island" role="menu" aria-label={`${e.name} options`} style={anchoredStyle("appmenu")}>
         <span className="menu-title">{e.name}</span>
+        {groupTasks(tasks).map(([heading, items]) => (
+          <Fragment key={heading}>
+            <span className="menu-subtitle">{heading}</span>
+            {items.map((t) => (
+              <button
+                key={`${t.file}#${t.index}`}
+                className="menu-item small-item jump-item"
+                role="menuitem"
+                title={t.name}
+                onClick={() => {
+                  api.runJumpTask(t).catch((err) => api.logMessage(`jump task failed: ${err}`));
+                  openPanel(null);
+                }}
+              >
+                {t.icon || icons[t.target] ? <img src={t.icon ?? icons[t.target]} alt="" /> : <span className="jump-blank" />}
+                <span>{t.name}</span>
+              </button>
+            ))}
+            <span className="menu-sep" />
+          </Fragment>
+        ))}
         {jump.length > 0 && (
           <>
             <span className="menu-subtitle">Recent</span>

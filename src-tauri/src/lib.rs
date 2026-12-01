@@ -3,6 +3,7 @@ mod audio;
 mod gamemode;
 mod games;
 mod icons;
+mod jumptasks;
 mod media;
 mod settings;
 mod shellapps;
@@ -414,6 +415,8 @@ pub fn run() {
             games::list_games,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
+            jumptasks::jump_tasks,
+            jumptasks::run_jump_task,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

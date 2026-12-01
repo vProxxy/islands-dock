@@ -125,7 +125,7 @@ unsafe fn explorer_tray() -> HWND {
     HWND(found as *mut _)
 }
 
-unsafe fn icon_to_png(hicon: HICON) -> Option<String> {
+pub(crate) unsafe fn icon_to_png(hicon: HICON) -> Option<String> {
     let mut info = ICONINFO::default();
     GetIconInfo(hicon, &mut info).ok()?;
     let read = |bmp: windows::Win32::Graphics::Gdi::HBITMAP| -> Option<(i32, i32, Vec<u8>)> {
