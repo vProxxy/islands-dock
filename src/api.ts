@@ -1,0 +1,109 @@
+// Typed wrappers around the Rust commands in src-tauri/src.
+import { invoke } from "@tauri-apps/api/core";
+
+export type Pin = {
+  name: string;
+  shortcut?: string;
+  aumid?: string;
+  exe?: string;
+  matchExe: string[];
+  matchClass?: string;
+  matchTitle?: string;
+  /** Where to launch it from (and where its icon comes from). Missing if the app isn't installed. */
+  target?: string;
+};
+
+export type WinInfo = {
+  hwnd: number;
+  title: string;
+  exe: string;
+  class: string;
+  foreground: boolean;
+  minimized: boolean;
+};
+
+export type NowPlaying = {
+  title: string;
+  artist: string;
+  album: string;
+  source: string;
+  playing: boolean;
+  position: number;
+  duration: number;
+};
+
+export type StartApp = { name: string; target: string };
+
+export type KeyboardState = { current: number; layouts: { id: number; tag: string }[] };
+export type AudioState = { volume: number; muted: boolean; apps: { exe: string; volume: number; muted: boolean }[] };
+export type SystemStats = {
+  cpu: number;
+  ramUsed: number;
+  ramTotal: number;
+  drives: { root: string; total: number; free: number }[];
+};
+export type DownloadItem = { name: string; path: string; modified: number; isDir: boolean; size: number };
+export type ThumbSlot = { hwnd: number; x: number; y: number; w: number; h: number };
+export type TrayItem = { id: string; tip: string; icon: string; exe: string; hidden: boolean };
+
+export type HitRect = { x: number; y: number; w: number; h: number };
+
+export const api = {
+  getPins: () => invoke<Pin[]>("get_pins"),
+  launch: (target: string) => invoke<void>("launch", { target }),
+  listWindows: () => invoke<WinInfo[]>("list_windows"),
+  focusWindow: (hwnd: number) => invoke<void>("focus_window", { hwnd }),
+  minimizeWindow: (hwnd: number) => invoke<void>("minimize_window", { hwnd }),
+  listStartApps: () => invoke<StartApp[]>("list_start_apps"),
+  getIcons: (targets: string[], size = 96) =>
+    invoke<Record<string, string>>("get_icons", { targets, size }),
+  nowPlaying: () => invoke<NowPlaying | null>("now_playing"),
+  nowPlayingArt: () => invoke<string | null>("now_playing_art"),
+  mediaControl: (action: "toggle" | "next" | "previous") =>
+    invoke<void>("media_control", { action }),
+  setPanelOpen: (open: boolean, focus = true) => invoke<void>("set_panel_open", { open, focus }),
+  setHitRects: (rects: HitRect[]) => invoke<void>("set_hit_rects", { rects }),
+  peekTray: () => invoke<void>("peek_tray"),
+  openSettings: () => invoke<void>("open_settings"),
+  savePins: (pins: Pin[]) => invoke<void>("save_pins", { pins }),
+  pinFromShortcut: (path: string) => invoke<Pin>("pin_from_shortcut", { path }),
+  closeWindow: (hwnd: number) => invoke<void>("close_window", { hwnd }),
+  appName: (exe: string) => invoke<string>("app_name", { exe }),
+  keyboardState: () => invoke<KeyboardState>("keyboard_state"),
+  setKeyboardLayout: (id: number) => invoke<void>("set_keyboard_layout", { id }),
+  systemStats: () => invoke<SystemStats>("system_stats"),
+  downloadsFolder: () => invoke<string | null>("downloads_folder"),
+  listDownloads: (limit = 16) => invoke<DownloadItem[]>("list_downloads", { limit }),
+  getNote: () => invoke<string>("get_note"),
+  saveNote: (text: string) => invoke<void>("save_note", { text }),
+  showThumbnails: (slots: ThumbSlot[]) => invoke<void>("show_thumbnails", { slots }),
+  hideThumbnails: () => invoke<void>("hide_thumbnails"),
+  trayItems: () => invoke<TrayItem[]>("tray_items"),
+  trayClick: (id: string, button: "left" | "double" | "right") => invoke<void>("tray_click", { id, button }),
+  audioState: () => invoke<AudioState | null>("audio_state"),
+  setVolume: (volume?: number, muted?: boolean) => invoke<void>("set_volume", { volume, muted }),
+  setAppVolume: (exe: string, volume?: number, muted?: boolean) => invoke<void>("set_app_volume", { exe, volume, muted }),
+  quitDock: () => invoke<void>("quit_dock"),
+};
+
+const base = (p: string) => p.split("\\").pop()!.toLowerCase();
+
+/** Which open windows belong to a pinned app. */
+export function windowsForPin(pin: Pin, wins: WinInfo[]): WinInfo[] {
+  if (pin.matchClass) return wins.filter((w) => w.class === pin.matchClass);
+  const exes = new Set(pin.matchExe.map((e) => e.toLowerCase()));
+  if (pin.exe) exes.add(base(pin.exe));
+  return wins.filter(
+    (w) =>
+      exes.has(base(w.exe)) ||
+      (pin.matchTitle !== undefined &&
+        w.title === pin.matchTitle &&
+        base(w.exe) === "applicationframehost.exe"),
+  );
+}
+
+/** Windows' own quick-settings and notification panels. */
+export const SYSTEM_LINKS = {
+  quickSettings: "ms-actioncenter:controlcenter/&showFooter=true",
+  notifications: "ms-actioncenter:",
+};

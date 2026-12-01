@@ -1,0 +1,7 @@
+[
+  { "name": "File Explorer", "exe": "%WINDIR%\\explorer.exe", "matchClass": "CabinetWClass" },
+  { "name": "Settings", "aumid": "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", "matchExe": ["SystemSettings.exe"], "matchTitle": "Settings" },
+  { "name": "Microsoft Edge", "aumid": "MSEdge", "exe": "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe", "matchExe": ["msedge.exe"] },
+  { "name": "Terminal", "aumid": "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "matchExe": ["WindowsTerminal.exe"] },
+  { "name": "Islands Dock", "shortcut": "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Islands Dock.lnk", "exe": "%LOCALAPPDATA%\\Islands Dock\\Islands Dock.exe" }
+]

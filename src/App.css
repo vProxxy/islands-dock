@@ -1,0 +1,1208 @@
+/* Islands — Paul's dock. Colours from the C · Islands mockup. */
+/* Sizes and the accent are overwritten from settings by applySettings() in settings.ts. */
+:root {
+  --ink: #0e1422;
+  --island: #1c2538;
+  --island-2: #2b3550;
+  --island-border: transparent;
+  --shadow: rgba(0, 0, 0, 0.35);
+  --text: #f4f1ea;
+  --text-2: #d5d9e2;
+  --muted: #a7b0c2;
+  /* The cream "contrast" pills: clock, play buttons. */
+  --contrast-bg: #f4f1ea;
+  --contrast-fg: #1a1f2b;
+  --contrast-sub: #4a5263;
+  --accent: #ff7a59;
+  --on-accent: #1a1f2b;
+  --gap: 24px;
+  --bottom-gap: 10px;
+  --island-gap: 14px;
+  --bar: 76px;
+  --icon: 46px;
+  --radius-scale: 1;
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+:root[data-theme="light"] {
+  --ink: #ece6da;
+  --island: #fbf8f2;
+  --island-2: #e6dfd1;
+  --island-border: #ddd5c5;
+  --shadow: rgba(60, 45, 20, 0.16);
+  --text: #1a1f2b;
+  --text-2: #3d4454;
+  --muted: #5a6273;
+  --contrast-bg: #1a1f2b;
+  --contrast-fg: #f4f1ea;
+  --contrast-sub: #c3c9d6;
+}
+
+/* Solid dark themes: same shapes, different colours. */
+:root[data-theme="midnight"] {
+  --ink: #000000;
+  --island: #101010;
+  --island-2: #242424;
+  --island-border: #1c1c1c;
+  --shadow: rgba(0, 0, 0, 0.6);
+  --text: #f5f5f5;
+  --text-2: #d0d0d0;
+  --muted: #9a9a9a;
+}
+:root[data-theme="forest"] {
+  --ink: #0b1510;
+  --island: #16261d;
+  --island-2: #24392c;
+  --shadow: rgba(0, 0, 0, 0.4);
+  --text: #f1f0e6;
+  --text-2: #d3d8cc;
+  --muted: #9fae9f;
+  --contrast-bg: #f1ead8;
+  --contrast-fg: #16261d;
+  --contrast-sub: #4d5a4f;
+}
+:root[data-theme="plum"] {
+  --ink: #140c1b;
+  --island: #24172f;
+  --island-2: #362445;
+  --shadow: rgba(0, 0, 0, 0.4);
+  --text: #f6eff6;
+  --text-2: #ddd0e0;
+  --muted: #ad9db5;
+  --contrast-bg: #f6e9ef;
+  --contrast-fg: #24172f;
+  --contrast-sub: #5d4b67;
+}
+:root[data-theme="graphite"] {
+  --ink: #dfe2e6;
+  --island: #f4f5f7;
+  --island-2: #e1e4e8;
+  --island-border: #cfd4da;
+  --shadow: rgba(20, 30, 45, 0.16);
+  --text: #16191f;
+  --text-2: #3b4250;
+  --muted: #5b6474;
+  --contrast-bg: #16191f;
+  --contrast-fg: #f4f5f7;
+  --contrast-sub: #b9c0cb;
+}
+
+/* Glass: see-through tinted islands with a bright edge and a soft top sheen.
+   Panels stay more solid so their text is easy to read over anything. */
+:root[data-theme="glass"] {
+  --ink: rgba(8, 12, 22, 0.35);
+  --island: rgba(22, 28, 44, 0.42);
+  --island-2: rgba(255, 255, 255, 0.14);
+  --island-border: rgba(255, 255, 255, 0.24);
+  --shadow: rgba(0, 0, 0, 0.25);
+  --text: #ffffff;
+  --text-2: #e6e9f0;
+  --muted: #c4cad6;
+  --contrast-bg: rgba(255, 255, 255, 0.82);
+  --contrast-fg: #121826;
+  --contrast-sub: #3f4757;
+  --panel: rgba(22, 28, 44, 0.86);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 55%);
+  --text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme="glass-light"] {
+  --ink: rgba(255, 255, 255, 0.4);
+  --island: rgba(255, 255, 255, 0.5);
+  --island-2: rgba(255, 255, 255, 0.55);
+  --island-border: rgba(255, 255, 255, 0.7);
+  --shadow: rgba(30, 40, 60, 0.18);
+  --text: #121826;
+  --text-2: #2b3240;
+  --muted: #465063;
+  --contrast-bg: rgba(18, 24, 38, 0.85);
+  --contrast-fg: #ffffff;
+  --contrast-sub: #c6ccd8;
+  --panel: rgba(248, 249, 252, 0.9);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.05) 60%);
+  --text-shadow: 0 1px 1px rgba(255, 255, 255, 0.6);
+}
+:root[data-theme^="glass"] .island {
+  background-image: var(--glass-sheen);
+  text-shadow: var(--text-shadow);
+}
+:root[data-theme^="glass"] .panel.island {
+  background-color: var(--panel);
+}
+:root[data-theme^="glass"] .clock.island {
+  box-shadow: inset 0 0 0 1px var(--island-border), 0 12px 40px var(--shadow);
+  text-shadow: none;
+}
+/* The settings window is a normal window, so glass themes get a solid page behind them. */
+:root[data-theme="glass"] .settings {
+  background: #121826;
+}
+:root[data-theme="glass"] .s-card {
+  background: #1c2436;
+}
+:root[data-theme="glass-light"] .settings {
+  background: #e7ebf1;
+}
+:root[data-theme="glass-light"] .s-card {
+  background: #f8f9fc;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.icon {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 13px;
+}
+.strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.root {
+  position: relative;
+  height: 100%;
+}
+
+/* ---------- the bar ---------- */
+.dock {
+  position: absolute;
+  left: var(--gap);
+  right: var(--gap);
+  bottom: var(--bottom-gap);
+  height: var(--bar);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--island-gap);
+}
+.dock-group {
+  display: flex;
+  align-items: center;
+  gap: var(--island-gap);
+  min-width: 0;
+  height: 100%;
+}
+.dock-left {
+  justify-self: start;
+}
+.dock-center {
+  justify-self: center;
+}
+.dock-right {
+  justify-self: end;
+}
+.island {
+  background: var(--island);
+  border-radius: calc(var(--bar) / 2 * var(--radius-scale) + 4px * (1 - var(--radius-scale)));
+  box-shadow: inset 0 0 0 1px var(--island-border), 0 12px 40px var(--shadow);
+}
+
+.launcher-btn {
+  width: var(--bar);
+  height: var(--bar);
+  flex: 0 0 auto;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.launcher-btn .icon {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.4;
+}
+.launcher-btn:hover {
+  transform: scale(1.04);
+}
+.launcher-btn.open {
+  background: var(--contrast-bg);
+  color: var(--contrast-fg);
+}
+
+.apps {
+  height: var(--bar);
+  box-sizing: border-box;
+  padding: 0 14px;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 6px;
+  gap: 8px;
+  min-width: 0;
+}
+.apps-divider {
+  align-self: center;
+  width: 1px;
+  height: 36px;
+  background: var(--island-2);
+  margin: 0 4px;
+}
+/* --s is the magnify scale for this icon (1 = normal), set per-frame by useMagnify(). */
+.dock-app {
+  --s: 1;
+  width: calc(var(--icon) * var(--s) + 6px);
+  height: calc(var(--bar) - 12px);
+  box-sizing: border-box;
+  /* Icon + dot sit on the bottom edge so a magnified icon grows upwards, out of the dock. */
+  padding-bottom: calc((var(--bar) - 12px - var(--icon) - 9px) / 2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex: 0 0 auto;
+  border-radius: calc(4px + 14px * var(--radius-scale));
+  transition: background 0.12s ease, width 0.22s ease;
+}
+.dock-app .app-img,
+.dock-app .app-letter {
+  width: calc(var(--icon) * var(--s));
+  height: calc(var(--icon) * var(--s));
+  flex: 0 0 auto;
+  transition: width 0.22s ease, height 0.22s ease, transform 0.1s ease;
+}
+/* While the mouse is moving across the dock, follow it exactly (no easing lag). */
+.apps.magnifying .dock-app,
+.apps.magnifying .dock-app .app-img,
+.apps.magnifying .dock-app .app-letter {
+  transition: background 0.12s ease;
+}
+/* With magnify on, the hover highlight would look odd stretched, so the size change is the feedback. */
+.apps.magnifying .dock-app:hover {
+  background: transparent;
+}
+.dock-app:hover {
+  background: var(--island-2);
+}
+.dock-app:active .app-img,
+.dock-app:active .app-letter {
+  transform: scale(0.92);
+}
+.app-img {
+  width: var(--icon);
+  height: var(--icon);
+  object-fit: contain;
+  transition: transform 0.1s ease;
+}
+.app-letter {
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: calc(50% * var(--radius-scale) + 6px * (1 - var(--radius-scale)));
+  background: var(--island-2);
+  font-weight: 700;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.run-dot {
+  width: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: transparent;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.run-dot.running {
+  background: var(--muted);
+}
+.run-dot.active {
+  width: 18px;
+  background: var(--accent);
+}
+
+/* now playing */
+.now-playing {
+  height: var(--bar);
+  box-sizing: border-box;
+  padding: 0 16px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.np-open {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  text-align: left;
+}
+.np-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 200px;
+  min-width: 0;
+}
+.np-title,
+.np-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.np-artist {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.vinyl {
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #0b0f18 0 2px, #161d2c 2px 4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vinyl.spin {
+  animation: spin 6s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vinyl.spin {
+    animation: none;
+  }
+}
+.vinyl-label {
+  position: relative;
+  border-radius: 50%;
+  background: var(--accent);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vinyl-label img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vinyl-hole {
+  position: relative;
+  width: 14%;
+  height: 14%;
+  min-width: 4px;
+  min-height: 4px;
+  border-radius: 50%;
+  background: #0b0f18;
+}
+
+.round {
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.round.cream {
+  background: var(--contrast-bg);
+  color: var(--contrast-fg);
+}
+.small-btn {
+  width: 44px;
+  height: 44px;
+}
+.small-btn .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.round.mid {
+  width: 48px;
+  height: 48px;
+  background: var(--island-2);
+}
+.round.mid .icon {
+  width: 18px;
+  height: 18px;
+}
+.round.big {
+  width: 60px;
+  height: 60px;
+}
+.round.big .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 3.2;
+}
+
+/* system + clock */
+.system {
+  height: var(--bar);
+  box-sizing: border-box;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.sys-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sys-btn:hover {
+  background: var(--island-2);
+}
+.sys-btn.notif {
+  background: var(--island-2);
+}
+.sys-lang {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 0 8px;
+}
+.clock {
+  height: var(--bar);
+  box-sizing: border-box;
+  padding: 0 calc(var(--bar) * 0.34);
+  background: var(--contrast-bg);
+  color: var(--contrast-fg);
+  box-shadow: 0 12px 40px var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.clock-time {
+  font-size: calc(var(--bar) * 0.45);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -1.5px;
+}
+.clock-side {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  text-align: left;
+}
+.clock-ampm {
+  font-size: 13px;
+  font-weight: 600;
+}
+.clock-date {
+  font-size: 13px;
+  color: var(--contrast-sub);
+}
+
+/* ---------- panels ---------- */
+.panel {
+  position: absolute;
+  bottom: calc(var(--bottom-gap) + var(--bar) + 16px);
+  border-radius: calc(8px + 26px * var(--radius-scale));
+  box-sizing: border-box;
+  box-shadow: inset 0 0 0 1px var(--island-border), 0 30px 80px var(--shadow);
+  animation: rise 0.16s ease-out;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.launcher-panel {
+  left: var(--gap);
+  width: 640px;
+  height: 500px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.search {
+  height: 52px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border-radius: 26px;
+  background: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.search input {
+  flex: 1 1 auto;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.search input::placeholder {
+  color: var(--muted);
+}
+.launcher-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 4px;
+}
+.launcher-head .muted {
+  margin-right: auto;
+  margin-left: 10px;
+}
+.launcher-settings {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  padding: 6px 12px;
+  border-radius: 14px;
+}
+.launcher-settings .icon {
+  width: 15px;
+  height: 15px;
+}
+.launcher-settings:hover {
+  background: var(--island-2);
+  color: var(--text);
+}
+.launcher-grid {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 96px;
+  gap: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--island-2) transparent;
+}
+.launcher-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 20px;
+}
+.launcher-app:hover {
+  background: var(--island-2);
+}
+.launcher-name {
+  font-size: 12px;
+  color: var(--text-2);
+  max-width: 88px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-panel {
+  left: var(--gap);
+  width: 320px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.menu-title {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 14px 4px;
+}
+.menu-item {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 18px;
+  font-size: 14px;
+}
+.menu-item:hover {
+  background: var(--island-2);
+}
+
+.music-panel {
+  width: 460px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Panels open above whatever opened them. Anchored panels get their "left" (the centre of the
+   button) from App.tsx; "translate" leaves "transform" free for the opening animation. */
+.panel.anchored {
+  translate: -50% 0;
+}
+.layout-center .launcher-panel,
+.layout-center .menu-panel:not(.anchored) {
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* ---------- app icons: name label, attention badge, dragging ---------- */
+.dock-app {
+  position: relative;
+}
+.app-label {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(var(--icon) * var(--s) + 26px);
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: var(--contrast-bg);
+  color: var(--contrast-fg);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.dock-app:hover .app-label {
+  opacity: 1;
+  transform: none;
+}
+/* A panel (previews, menu) already says which app it's for. */
+.root.panel-open .app-label {
+  display: none;
+}
+.dock-app.attention::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--bar) - 12px - var(--icon) * var(--s) - 9px - (var(--bar) - 12px - var(--icon) - 9px) / 2 - 2px);
+  right: calc(50% - var(--icon) * var(--s) / 2 - 3px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--island);
+}
+.dock-app.attention .app-img,
+.dock-app.attention .app-letter {
+  animation: bounce 0.6s ease 3;
+}
+@keyframes bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-14px);
+  }
+}
+.dock-app.dragging {
+  opacity: 0.55;
+}
+.dock-app.dragging .run-dot {
+  visibility: hidden;
+}
+
+/* ---------- menus ---------- */
+.menu-sep {
+  height: 1px;
+  margin: 4px 10px;
+  background: var(--island-2);
+}
+.menu-item.small-item {
+  font-size: 13px;
+  padding: 9px 14px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu-item.danger {
+  color: var(--accent);
+}
+
+/* ---------- window previews ---------- */
+.preview-panel {
+  padding: 10px;
+  display: flex;
+  gap: 12px;
+  animation: none; /* thumbnails are placed by Windows; the panel mustn't move after measuring */
+}
+.preview-card {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 18px;
+}
+.preview-card:hover,
+.preview-card.active {
+  background: var(--island-2);
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 0 6px;
+}
+.preview-title {
+  flex: 1 1 auto;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+}
+.preview-close .icon {
+  width: 14px;
+  height: 14px;
+}
+.preview-close:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.preview-thumb {
+  height: 140px;
+  border-radius: 12px;
+  background: var(--ink);
+}
+
+/* ---------- widgets on the dock ---------- */
+.widgets {
+  height: var(--bar);
+  box-sizing: border-box;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.widget {
+  height: calc(var(--bar) - 16px);
+  min-width: calc(var(--bar) - 16px);
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: calc(4px + 16px * var(--radius-scale));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.widget:hover {
+  background: var(--island-2);
+}
+.widget:has(.widget-big) {
+  flex-direction: row;
+  gap: 6px;
+}
+.widget.date-widget {
+  flex-direction: column;
+  gap: 0;
+}
+.widget-big {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.widget-small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ring {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) 0 var(--p), var(--island-2) var(--p) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ring-inner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--island);
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- widget / sound panels ---------- */
+.widget-panel {
+  padding: 20px;
+}
+.widget-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.stat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bar-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--island-2);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.spark {
+  width: 100%;
+  height: 56px;
+  border-radius: 10px;
+  background: var(--ink);
+}
+.pill-btn {
+  align-self: flex-start;
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: var(--island-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.pill-btn:hover {
+  filter: brightness(1.15);
+}
+.round-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.round-icon:hover {
+  background: var(--island-2);
+}
+.round-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.weather-now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.weather-icon-big .icon {
+  width: 44px;
+  height: 44px;
+  stroke-width: 1.8;
+}
+.weather-temp {
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -2px;
+  line-height: 1;
+}
+.weather-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+}
+.weather-hours {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--island-2);
+}
+.weather-hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cal-head .round-icon:first-child .icon,
+.cal-head .round-icon:last-child .icon {
+  rotate: 0deg;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.cal-dow {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+.cal-day {
+  font-size: 13px;
+  line-height: 34px;
+  border-radius: 50%;
+}
+.cal-day.today {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.note-area {
+  width: 100%;
+  height: 220px;
+  box-sizing: border-box;
+  resize: none;
+  border: 0;
+  outline: none;
+  border-radius: 16px;
+  padding: 14px;
+  background: var(--contrast-bg);
+  color: var(--contrast-fg);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  user-select: text;
+}
+
+.dl-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.dl-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 14px;
+}
+.dl-item:hover {
+  background: var(--island-2);
+}
+.dl-item img,
+.dl-blank {
+  width: 40px;
+  height: 40px;
+}
+.dl-name {
+  font-size: 11px;
+  color: var(--text-2);
+  max-width: 90px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vol-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vol-row input[type="range"] {
+  flex: 1 1 auto;
+  accent-color: var(--accent);
+}
+.vol-row.master {
+  padding: 8px 10px;
+  border-radius: 18px;
+  background: var(--ink);
+}
+.vol-app {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.vol-app img {
+  width: 26px;
+  height: 26px;
+}
+.vol-app.muted {
+  opacity: 0.35;
+}
+.vol-name {
+  width: 120px;
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* tray icons */
+.tray-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.tray-item {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tray-item:hover {
+  background: var(--island-2);
+}
+.tray-item img {
+  width: 24px;
+  height: 24px;
+  image-rendering: auto;
+}
+
+/* keyboard layout button */
+button.sys-lang {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+  border-radius: 12px;
+  padding: 4px 8px;
+}
+button.sys-lang:hover {
+  background: var(--island-2);
+}
+.sys-lang-region {
+  font-size: 10px;
+  color: var(--muted);
+}
+.sys-btn.on {
+  background: var(--island-2);
+}
+
+/* ---------- auto-hide ---------- */
+.dock {
+  transition: transform 0.25s ease;
+}
+.root.dock-hidden .dock {
+  transform: translateY(calc(100% + var(--bottom-gap) + 30px));
+}
+.music-top {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+.music-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.music-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.music-artist {
+  font-size: 15px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--island-2);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+}
+.progress-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.music-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+}

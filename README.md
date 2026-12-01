@@ -1,0 +1,59 @@
+# Islands Dock
+
+A Windows 11 taskbar replacement: a row of floating "islands" at the bottom of the screen
+for your apps, music, widgets, tray and clock. Built with [Tauri 2](https://tauri.app) (Rust)
+and React.
+
+![Islands Dock icon](app-icon.svg)
+
+## What it does
+
+- **Replaces the Windows taskbar** — hides it, reserves the bottom of the screen so maximised
+  windows stop above the dock, and hides itself for full-screen games. A watchdog process
+  brings the taskbar back if the dock ever crashes.
+- **Apps** — pinned and running apps with real icons, macOS-style magnify on hover, name labels,
+  live window previews, attention badges for apps that flash, drag to reorder, right-click to
+  pin/unpin, open a new window or close.
+- **Launcher** — search every app in the Start menu.
+- **Now playing** — whatever Windows' media controls see (Spotify, browsers…), with album art on a
+  spinning record and play/pause/skip.
+- **Tray icons** — hosts the real notification-area icons (Steam, Discord, VPNs…) and passes clicks
+  through, while Explorer's own tray keeps working.
+- **System** — volume with a per-app mixer, keyboard layout switcher, Wi-Fi/quick settings,
+  notifications.
+- **Widgets** — weather (Open-Meteo, no account), CPU, RAM, storage, calendar, sticky note,
+  recent downloads.
+- **Settings window** — themes (Islands, Cream, Glass, Light glass, Midnight, Forest, Plum,
+  Graphite), accent colour, sizes and spacing, centred or left layout, auto-hide, start with
+  Windows, and more. Changes apply live.
+
+## Build
+
+Needs Node.js, Rust (stable, MSVC) and the Visual Studio C++ build tools.
+
+```powershell
+npm install
+npm run tauri dev     # run it while developing
+npm run tauri build   # makes the installer in target\release\bundle\nsis
+```
+
+The installer is per-user (no admin prompt) and installs to `%LOCALAPPDATA%\Islands Dock`.
+
+## If the taskbar doesn't come back
+
+Quit from the dock's menu (right-click the + button), or run:
+
+```powershell
+& "$env:LOCALAPPDATA\Islands Dock\Islands Dock.exe" --restore-taskbar
+```
+
+Restarting Windows Explorer from Task Manager also brings it back.
+
+## Where things live
+
+| What | Where |
+| --- | --- |
+| Settings, pinned apps, sticky note | `%APPDATA%\com.paul.islandsdock\` |
+| Log | `%LOCALAPPDATA%\islands-dock\dock.log` |
+| Rust code | `src-tauri/src/` — `taskbar.rs` (replace + watchdog), `tray.rs`, `apps.rs`, `audio.rs`, `system.rs`, `media.rs` |
+| Interface | `src/` — `App.tsx` (the dock), `extras.tsx` (widgets, volume, tray), `SettingsPage.tsx` |
