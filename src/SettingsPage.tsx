@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
-import { checkNow } from "./updates";
+import { checkUpdate, installUpdate } from "./updates";
+import type { Update } from "@tauri-apps/plugin-updater";
 import { listen } from "@tauri-apps/api/event";
 import { api, folderPin, loadIcons, type Pin, type StartApp } from "./api";
 import { AppIcon } from "./App";
@@ -23,27 +24,49 @@ const SECTIONS = [
   ["behaviour", "Behaviour"],
 ] as const;
 
-/** "Check for updates now" with the result next to it. */
+/** "Check for updates now", and "Update now" right here when there is one. */
 function UpdateCheck() {
   const [status, setStatus] = useState<string>("");
   const [version, setVersion] = useState("");
+  const [found, setFound] = useState<Update | null>(null);
+  const [installing, setInstalling] = useState(false);
   useEffect(() => {
     getVersion().then(setVersion);
   }, []);
   return (
     <Row label="Version" hint={`You're on ${version || "…"}`}>
       {status && <span className="s-hint">{status}</span>}
-      <button
-        className="s-btn"
-        onClick={() => {
-          setStatus("Checking…");
-          checkNow()
-            .then((v) => setStatus(v ? `${v} is available: use the + button's right-click menu` : "You're up to date"))
-            .catch(() => setStatus("Couldn't reach GitHub"));
-        }}
-      >
-        Check for updates
-      </button>
+      {found ? (
+        <button
+          className="s-btn s-btn-accent"
+          disabled={installing}
+          onClick={() => {
+            setInstalling(true);
+            setStatus(`Downloading ${found.version}. The dock restarts on it in a moment.`);
+            installUpdate(found).catch((e) => {
+              setInstalling(false);
+              setStatus(`Update failed: ${e}`);
+            });
+          }}
+        >
+          {installing ? "Updating…" : `Update to ${found.version}`}
+        </button>
+      ) : (
+        <button
+          className="s-btn"
+          onClick={() => {
+            setStatus("Checking…");
+            checkUpdate()
+              .then((u) => {
+                setFound(u);
+                setStatus(u ? `${u.version} is available` : "You're up to date");
+              })
+              .catch(() => setStatus("Couldn't reach GitHub"));
+          }}
+        >
+          Check for updates
+        </button>
+      )}
     </Row>
   );
 }
