@@ -685,6 +685,11 @@ textarea {
   border-radius: calc(8px + 26px * var(--radius-scale));
   box-sizing: border-box;
   box-shadow: inset 0 0 0 1px var(--island-border), 0 30px 80px var(--shadow);
+  /* Never taller than the space above the dock; long panels (a big jump list) scroll. */
+  max-height: calc(100vh - var(--bottom-gap) - var(--bar) - 28px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--island-2) transparent;
   /* No fade-in: in this see-through window Windows can freeze CSS animations part-way,
      which left panels stuck half-transparent. */
 }
@@ -2063,4 +2068,9 @@ button.sys-lang:hover {
 }
 .menu-item:disabled:hover {
   background: none;
+}
+
+/* Playback devices in the sound panel: short enough that the volume slider stays in view. */
+.wifi-list.device-list {
+  max-height: 176px;
 }

@@ -138,12 +138,11 @@ function BackupRow({ onRestored }: { onRestored: (s: Settings) => void }) {
       return `Restored your settings and ${r.pins} pinned item${r.pins === 1 ? "" : "s"}`;
     });
   return (
-    <Row label="Backup" hint="Save your settings and pinned apps to a file, or bring them back from one.">
-      {status && (
-        <span className="s-hint" role="status">
-          {status}
-        </span>
-      )}
+    // The result replaces the description, so the buttons never get squeezed.
+    <Row label="Backup" hint={status || "Save your settings and pinned apps to a file, or bring them back from one."}>
+      <span className="sr-only" role="status">
+        {status}
+      </span>
       <button className="s-btn" disabled={busy} onClick={backup}>
         Back up settings…
       </button>

@@ -875,7 +875,7 @@ export function SoundPanel({
       {outputs.length > 1 && (
         <>
           <span className="muted small">Play sound through</span>
-          <div className="wifi-list">
+          <div className="wifi-list device-list">
             {outputs.map((d) => (
               <div key={d.id} className={"wifi-row" + (d.isDefault ? " connected" : "")}>
                 <button
