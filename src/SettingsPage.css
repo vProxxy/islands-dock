@@ -218,6 +218,14 @@
 .s-btn:hover {
   filter: brightness(1.12);
 }
+.s-btn.s-btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.s-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .s-btn.danger {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--island-2);
