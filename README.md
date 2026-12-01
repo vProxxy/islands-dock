@@ -23,16 +23,19 @@ From 0.9.0 on, the dock **updates itself**: when a new release comes out, a card
   windows stop above the dock, and hides itself for full-screen games. A watchdog process
   brings the taskbar back if the dock ever crashes.
 - **Apps** — pinned and running apps with real icons, macOS-style magnify on hover, name labels,
-  live window previews, attention badges for apps that flash, drag to reorder, right-click to
-  pin/unpin, open a new window or close.
+  live window previews, attention badges for apps that flash, a bounce while an app starts,
+  drag to reorder. Right-click shows the app's own actions (Steam's Library, a browser's new
+  private window…) and recent files, plus pin/unpin, new window and close.
 - **Taskbar shortcuts** — Win+1 … Win+9 open, switch to or minimise your pinned apps in order,
-  just like the Windows taskbar. Drag files from Explorer onto an app's icon to open them with
-  that app. A slim show-desktop strip at the far right minimises everything (click again to
-  bring it all back).
-- **Folder stacks** — pin Downloads, Documents or any folder; clicking it fans out its newest
-  files, with "Open in Explorer".
-- **Launcher** — search every installed app (Store apps too), pin from it, plus lock / sleep /
-  restart / shut down.
+  Win+Shift+number opens a new copy, and Win+T walks the dock with the arrow keys, just like
+  the Windows taskbar. Drag files from Explorer onto an app's icon to open them with that app.
+  A slim show-desktop strip at the far right minimises everything (click again to bring it all
+  back).
+- **Folder stacks and Recycle Bin** — pin Downloads, Documents or any folder; clicking it fans
+  out its newest files. The Recycle Bin sits at the end of your apps: drop files on it to
+  delete them, right-click to empty it.
+- **Launcher** — search every installed app (Store apps too), Windows settings pages and your
+  files, pin from it, plus lock / sleep / restart / shut down.
 - **Game library** — your Steam, Epic, Ubisoft, EA and Battle.net games with cover art, most
   recently played first, one click to play.
 - **Gaming mode** — during full-screen games, a click-through pill in a corner shows the game,
@@ -41,13 +44,14 @@ From 0.9.0 on, the dock **updates itself**: when a new release comes out, a card
   spinning record and play/pause/skip.
 - **Tray icons** — hosts the real notification-area icons (Steam, Discord, VPNs…) and passes clicks
   through, while Explorer's own tray keeps working.
-- **System** — volume with a per-app mixer, keyboard layout switcher, Wi-Fi/quick settings,
-  notifications.
-- **Widgets** — weather (Open-Meteo, no account), CPU, RAM, storage, calendar, sticky note,
-  recent downloads.
+- **System** — volume with a per-app mixer and a playback-device switcher (speakers, headset…),
+  mic mute, quick settings (Bluetooth, Night light, Do not disturb), keyboard layout switcher,
+  Wi-Fi, notifications, and dots for your virtual desktops.
+- **Widgets** — weather (Open-Meteo, no account), CPU, RAM, temperature (GPU, plus CPU when
+  LibreHardwareMonitor shares it), storage, calendar, sticky note, recent downloads.
 - **Settings window** — themes (Islands, Cream, Glass, Light glass, Midnight, Forest, Plum,
   Graphite), accent colour, sizes and spacing, centred or left layout, auto-hide, start with
-  Windows, and more. Changes apply live.
+  Windows, backup and restore, and more. Changes apply live.
 
 ## Build
 
