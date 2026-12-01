@@ -18,15 +18,15 @@ import "./App.css";
 import "./SettingsPage.css";
 import App from "./App";
 import SettingsPage from "./SettingsPage";
+import { GamePill } from "./gaming";
 
 // Send any uncaught error (including failed Rust calls) to dock.log.
 const logError = (msg: unknown) => invoke("log_message", { message: String(msg) }).catch(() => {});
 window.addEventListener("error", (e) => logError(`${e.message} @ ${e.filename}:${e.lineno}`));
 window.addEventListener("unhandledrejection", (e) => logError(`unhandled: ${e.reason}`));
 
-// Both windows load this page; the settings window is the one labelled "settings".
-const isSettings = getCurrentWindow().label === "settings";
+// Every window loads this page and shows the part its label asks for.
+const label = getCurrentWindow().label;
+const page = label === "settings" ? <SettingsPage /> : label === "gamepill" ? <GamePill /> : <App />;
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{isSettings ? <SettingsPage /> : <App />}</React.StrictMode>,
-);
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(<React.StrictMode>{page}</React.StrictMode>);

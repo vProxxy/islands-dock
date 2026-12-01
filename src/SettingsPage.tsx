@@ -17,6 +17,7 @@ const SECTIONS = [
   ["icons", "App icons"],
   ["pins", "Pinned apps"],
   ["widgets", "Widgets"],
+  ["gaming", "Gaming"],
   ["clock", "Clock"],
   ["behaviour", "Behaviour"],
 ] as const;
@@ -482,6 +483,39 @@ export default function SettingsPage() {
             <Toggle label="Date" hint="Opens a calendar." checked={s.widgetDate} onChange={(widgetDate) => update({ widgetDate })} />
             <Toggle label="Sticky note" checked={s.widgetNote} onChange={(widgetNote) => update({ widgetNote })} />
             <Toggle label="Downloads" hint="Your latest downloads, one click to open." checked={s.widgetDownloads} onChange={(widgetDownloads) => update({ widgetDownloads })} />
+          </div>
+        </section>
+
+        <section id="gaming">
+          <h2>Gaming</h2>
+          <div className="s-card">
+            <Toggle
+              label="Games button on the dock"
+              hint="Your installed Steam, Epic, Ubisoft, EA and Battle.net games with cover art, most recently played first."
+              checked={s.showGamesButton}
+              onChange={(showGamesButton) => update({ showGamesButton })}
+            />
+            <Toggle
+              label="Stats pill during full-screen games"
+              hint="Game name, GPU temperature and load, CPU, RAM, the time, and how many apps wanted you while you played. Clicks go straight through it."
+              checked={s.gamePill}
+              onChange={(gamePill) => update({ gamePill })}
+            />
+            {s.gamePill && (
+              <Row label="Pill position">
+                <Segmented
+                  label="Pill position"
+                  value={s.gamePillCorner}
+                  options={[
+                    ["top-left", "Top left"],
+                    ["top-right", "Top right"],
+                    ["bottom-left", "Bottom left"],
+                    ["bottom-right", "Bottom right"],
+                  ]}
+                  onChange={(gamePillCorner) => update({ gamePillCorner })}
+                />
+              </Row>
+            )}
           </div>
         </section>
 

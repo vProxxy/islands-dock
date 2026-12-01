@@ -1,5 +1,7 @@
 mod apps;
 mod audio;
+mod gamemode;
+mod games;
 mod icons;
 mod media;
 mod settings;
@@ -112,6 +114,14 @@ fn place_for_state(app: &tauri::AppHandle, win: &WebviewWindow) {
 
 fn reserve_px(win: &WebviewWindow, s: &Settings) -> i32 {
     (s.reserve_height() * win.scale_factor().unwrap_or(1.0)).round() as i32
+}
+
+/// Stops a window from ever taking focus (used for the game-stats pill).
+pub fn make_no_activate(hwnd: HWND) {
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize);
+    }
 }
 
 /// A "no-activate" window can be clicked without stealing focus from the app you're using,
@@ -338,6 +348,8 @@ pub fn run() {
             if s.tray_icons {
                 tray::start(app.handle().clone());
             }
+            gamemode::create_pill(app.handle());
+            gamemode::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -386,6 +398,9 @@ pub fn run() {
             shellapps::jump_list,
             shellapps::open_with,
             shellapps::power,
+            games::list_games,
+            gamemode::game_mode_state,
+            gamemode::gpu_stats,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
