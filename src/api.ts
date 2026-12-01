@@ -1,5 +1,6 @@
 // Typed wrappers around the Rust commands in src-tauri/src.
 import { invoke } from "@tauri-apps/api/core";
+import type { Settings } from "./settings";
 
 export type Pin = {
   name: string;
@@ -156,6 +157,7 @@ export const api = {
   toggleDesktop: () => invoke<void>("toggle_desktop"),
   openFilesWith: (exe: string | undefined, target: string | undefined, aumid: string | undefined, paths: string[]) =>
     invoke<void>("open_files_with", { exe, target, aumid, paths }),
+
   quickState: () => invoke<QuickState>("quick_state"),
   bluetoothSetEnabled: (enabled: boolean) => invoke<void>("bluetooth_set_enabled", { enabled }),
   dockKeyboard: (on: boolean, restore = false) => invoke<void>("dock_keyboard", { on, restore }),
@@ -163,7 +165,41 @@ export const api = {
   switchDesktop: (index: number) => invoke<void>("switch_desktop", { index }),
   /** Files and folders from the Windows Search index. An empty query just warms the connection up. */
   searchFiles: (query: string, limit?: number) => invoke<FileHit[]>("search_files", { query, limit }),
+  recycleBinState: () => invoke<RecycleBinState | null>("recycle_bin_state"),
+  recycleBinIcons: (size = 96) => invoke<{ empty: string | null; full: string | null }>("recycle_bin_icons", { size }),
+  /** Shows Windows' "Are you sure?" first. True if it was emptied. */
+  emptyRecycleBin: () => invoke<boolean>("empty_recycle_bin"),
+  /** Moves files to the Recycle Bin, like pressing Delete in File Explorer. */
+  recycleFiles: (paths: string[]) => invoke<void>("recycle_files", { paths }),
+  /** Where the backup was saved, or null if the Save dialog was cancelled. */
+  backupSettings: () => invoke<string | null>("backup_settings"),
+  /** Null if the Open dialog was cancelled; throws a friendly message if the file isn't a backup. */
+  restoreSettingsBackup: () => invoke<{ settings: Settings; pins: number } | null>("restore_settings_backup"),
 };
+
+export type RecycleBinState = { items: number; bytes: number };
+
+/** How long to wait before asking again for icons Windows didn't have ready (ms). */
+const ICON_RETRY_DELAYS = [1500, 5000, 15000];
+
+/**
+ * Fetches icons and hands over whatever came back. Windows sometimes isn't ready to give an
+ * icon (just after sign-in, or when lots are asked for at once), so missing ones are asked
+ * for again a few times, a little later each time.
+ */
+export function loadIcons(targets: string[], size: number, onGot: (got: Record<string, string>) => void, attempt = 0) {
+  if (!targets.length) return;
+  api
+    .getIcons(targets, size)
+    .catch(() => ({}) as Record<string, string>)
+    .then((got) => {
+      if (Object.keys(got).length) onGot(got);
+      const missing = targets.filter((t) => !got[t]);
+      if (missing.length && attempt < ICON_RETRY_DELAYS.length) {
+        window.setTimeout(() => loadIcons(missing, size, onGot, attempt + 1), ICON_RETRY_DELAYS[attempt]);
+      }
+    });
+}
 
 /** Virtual desktops: how many, and which one you're on (null if Windows doesn't say). */
 export type Desktops = { count: number; current: number | null };

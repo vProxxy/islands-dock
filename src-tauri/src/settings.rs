@@ -80,6 +80,8 @@ pub struct Settings {
     pub show_desktops: bool,
     // Launcher
     pub search_files: bool,
+    /// The Recycle Bin at the end of the apps island.
+    pub show_recycle_bin: bool,
 }
 
 impl Default for Settings {
@@ -135,6 +137,7 @@ impl Default for Settings {
             widget_temp: true,
             show_desktops: true,
             search_files: true,
+            show_recycle_bin: true,
         }
     }
 }

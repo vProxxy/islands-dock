@@ -105,6 +105,7 @@ export type Settings = {
   widgetTemp: boolean;
   showDesktops: boolean;
   searchFiles: boolean;
+  showRecycleBin: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -158,6 +159,7 @@ export const DEFAULT_SETTINGS: Settings = {
   widgetTemp: true,
   showDesktops: true,
   searchFiles: true,
+  showRecycleBin: true,
 };
 
 export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });
