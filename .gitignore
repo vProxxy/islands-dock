@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Remotion preview stills
+video/out
+
 # Machine-specific build settings (e.g. a target-dir outside OneDrive)
 src-tauri/.cargo/config.toml
 

@@ -1,0 +1,24 @@
+{
+  "name": "islands-dock-video",
+  "private": true,
+  "description": "Showcase animation for Islands Dock, made with Remotion.",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Showcase ../docs/showcase.mp4",
+    "gif": "remotion render src/index.ts Showcase ../docs/showcase.gif --codec=gif --scale=0.3334 --every-nth-frame=3"
+  },
+  "dependencies": {
+    "@fontsource/fraunces": "^5",
+    "@fontsource/jetbrains-mono": "^5",
+    "@fontsource/rajdhani": "^5",
+    "@fontsource/space-grotesk": "^5",
+    "@remotion/cli": "4.0.546",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "4.0.546"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.8",
+    "typescript": "~6.0.3"
+  }
+}

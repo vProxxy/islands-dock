@@ -4,7 +4,9 @@ A Windows 11 taskbar replacement: a row of floating "islands" at the bottom of t
 for your apps, music, widgets, tray and clock. Built with [Tauri 2](https://tauri.app) (Rust)
 and React.
 
-![Islands Dock icon](app-icon.svg)
+![Islands Dock showcase: the dock assembling, magnify on hover, now playing, and a run through the themes](docs/showcase.gif)
+
+[Watch the full-quality video (MP4)](docs/showcase.mp4) · made with [Remotion](https://www.remotion.dev); the source is in [`video/`](video/).
 
 ## What it does
 
@@ -38,6 +40,16 @@ npm run tauri build   # makes the installer in target\release\bundle\nsis
 ```
 
 The installer is per-user (no admin prompt) and installs to `%LOCALAPPDATA%\Islands Dock`.
+
+### The showcase video
+
+```powershell
+cd video
+npm install
+npm run studio   # preview and tweak in the browser
+npm run render   # writes docs/showcase.mp4
+npm run gif      # writes docs/showcase.gif
+```
 
 ## If the taskbar doesn't come back
 
