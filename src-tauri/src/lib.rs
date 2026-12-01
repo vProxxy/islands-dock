@@ -1,4 +1,5 @@
 mod apps;
+mod filesearch;
 mod audio;
 mod gamemode;
 mod games;
@@ -414,6 +415,7 @@ pub fn run() {
             games::list_games,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
+            filesearch::search_files,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

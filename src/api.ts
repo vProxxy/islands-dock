@@ -36,6 +36,7 @@ export type NowPlaying = {
 
 export type StartApp = { name: string; target: string; aumid?: string | null };
 export type JumpItem = { name: string; path: string };
+export type FileHit = { name: string; path: string; isDir: boolean };
 export type Game = {
   id: string;
   name: string;
@@ -129,6 +130,8 @@ export const api = {
   toggleDesktop: () => invoke<void>("toggle_desktop"),
   openFilesWith: (exe: string | undefined, target: string | undefined, aumid: string | undefined, paths: string[]) =>
     invoke<void>("open_files_with", { exe, target, aumid, paths }),
+  /** Files and folders from the Windows Search index. An empty query just warms the connection up. */
+  searchFiles: (query: string, limit?: number) => invoke<FileHit[]>("search_files", { query, limit }),
 };
 
 /** A pin for a folder, named after it. */
