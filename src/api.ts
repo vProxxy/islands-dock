@@ -9,6 +9,8 @@ export type Pin = {
   matchExe: string[];
   matchClass?: string;
   matchTitle?: string;
+  /** Set for a folder pin (a "stack"): clicking shows the folder's newest items. */
+  folder?: string;
   /** Where to launch it from (and where its icon comes from). Missing if the app isn't installed. */
   target?: string;
 };
@@ -120,12 +122,26 @@ export const api = {
   setVolume: (volume?: number, muted?: boolean) => invoke<void>("set_volume", { volume, muted }),
   setAppVolume: (exe: string, volume?: number, muted?: boolean) => invoke<void>("set_app_volume", { exe, volume, muted }),
   quitDock: () => invoke<void>("quit_dock"),
+  listFolder: (path: string, limit = 15) => invoke<DownloadItem[]>("list_folder", { path, limit }),
+  knownFolder: (name: "downloads" | "documents" | "desktop" | "pictures" | "music" | "videos") =>
+    invoke<string | null>("known_folder", { name }),
+  pickFolder: () => invoke<string | null>("pick_folder"),
+  toggleDesktop: () => invoke<void>("toggle_desktop"),
+  openFilesWith: (exe: string | undefined, target: string | undefined, aumid: string | undefined, paths: string[]) =>
+    invoke<void>("open_files_with", { exe, target, aumid, paths }),
 };
+
+/** A pin for a folder, named after it. */
+export function folderPin(path: string): Pin {
+  const name = path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+  return { name, folder: path, matchExe: [], target: path };
+}
 
 const base = (p: string) => p.split("\\").pop()!.toLowerCase();
 
 /** Which open windows belong to a pinned app. */
 export function windowsForPin(pin: Pin, wins: WinInfo[]): WinInfo[] {
+  if (pin.folder) return [];
   if (pin.matchClass) return wins.filter((w) => w.class === pin.matchClass);
   const exes = new Set(pin.matchExe.map((e) => e.toLowerCase()));
   if (pin.exe) exes.add(base(pin.exe));

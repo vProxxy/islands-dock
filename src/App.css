@@ -1789,3 +1789,44 @@ button.sys-lang:hover {
   align-items: center;
   gap: 14px;
 }
+
+/* ---------- taskbar extras ---------- */
+
+/* Show desktop: a slim strip at the far right end of the dock, like Windows' corner button. */
+.show-desktop {
+  width: 12px;
+  height: var(--bar);
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  border-radius: calc(6px * var(--radius-scale) + 3px);
+  transition: background 0.12s ease, width 0.15s ease;
+}
+.show-desktop:hover,
+.show-desktop:focus-visible {
+  background: var(--accent);
+  width: 16px;
+}
+
+/* An app icon with files dragged over it: drop to open them in that app. */
+.dock-app.drop-target {
+  background: var(--island-2);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.dock-app.drop-target .app-img,
+.dock-app.drop-target .app-letter {
+  transform: scale(1.12);
+}
+
+/* A folder stack whose panel is open. */
+.dock-app.stack-open {
+  background: var(--island-2);
+}
+
+.folder-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}

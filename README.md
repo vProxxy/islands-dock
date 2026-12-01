@@ -25,6 +25,12 @@ From 0.9.0 on, the dock **updates itself**: when a new release comes out, a card
 - **Apps** — pinned and running apps with real icons, macOS-style magnify on hover, name labels,
   live window previews, attention badges for apps that flash, drag to reorder, right-click to
   pin/unpin, open a new window or close.
+- **Taskbar shortcuts** — Win+1 … Win+9 open, switch to or minimise your pinned apps in order,
+  just like the Windows taskbar. Drag files from Explorer onto an app's icon to open them with
+  that app. A slim show-desktop strip at the far right minimises everything (click again to
+  bring it all back).
+- **Folder stacks** — pin Downloads, Documents or any folder; clicking it fans out its newest
+  files, with "Open in Explorer".
 - **Launcher** — search every installed app (Store apps too), pin from it, plus lock / sleep /
   restart / shut down.
 - **Game library** — your Steam, Epic, Ubisoft, EA and Battle.net games with cover art, most

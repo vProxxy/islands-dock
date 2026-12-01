@@ -153,6 +153,7 @@ pub fn pin_from_app(name: String, aumid: String) -> ResolvedPin {
         match_exe: Vec::new(),
         match_class: None,
         match_title: None,
+        folder: None,
     };
     ResolvedPin { target: Some(format!("shell:AppsFolder\\{aumid}")), pin }
 }

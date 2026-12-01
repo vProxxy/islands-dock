@@ -30,6 +30,10 @@ pub struct Settings {
     pub show_labels: bool,
     pub show_badges: bool,
     pub window_previews: bool,
+    /// Win+1 … Win+9 open the pinned apps, in order.
+    pub pin_hotkeys: bool,
+    /// A thin strip at the right end of the dock that shows the desktop.
+    pub show_desktop_button: bool,
     // Widgets
     pub widget_weather: bool,
     pub widget_cpu: bool,
@@ -84,6 +88,8 @@ impl Default for Settings {
             show_labels: true,
             show_badges: true,
             window_previews: true,
+            pin_hotkeys: true,
+            show_desktop_button: true,
             widget_weather: true,
             widget_cpu: true,
             widget_ram: true,

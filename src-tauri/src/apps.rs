@@ -12,11 +12,11 @@ use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, TRUE};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
+    BringWindowToTop, EnumWindows, PeekMessageW, MSG, PM_NOREMOVE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL,
     WS_EX_TOOLWINDOW,
@@ -42,6 +42,9 @@ pub struct Pin {
     /// Window title that counts as this app running (Settings runs inside ApplicationFrameHost).
     #[serde(default)]
     pub match_title: Option<String>,
+    /// Set for a folder pin (a "stack"): clicking shows the folder's newest items.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 /// A pin plus what the UI needs: where to launch it from and where to get its icon.
@@ -81,6 +84,10 @@ fn expand_env(s: &str) -> String {
 }
 
 fn resolve_target(p: &Pin) -> Option<String> {
+    if let Some(f) = &p.folder {
+        let f = expand_env(f);
+        return Path::new(&f).is_dir().then_some(f);
+    }
     if let Some(s) = p.shortcut.as_deref().map(expand_env) {
         if Path::new(&s).exists() {
             return Some(s);
@@ -147,6 +154,7 @@ pub fn pin_from_shortcut(path: String) -> ResolvedPin {
         match_exe: Vec::new(),
         match_class: None,
         match_title: None,
+        folder: None,
     };
     ResolvedPin { target: resolve_target(&pin), pin }
 }
@@ -277,6 +285,21 @@ pub fn focus_window(hwnd: isize) {
             let _ = ShowWindow(h, SW_RESTORE);
         }
         let _ = SetForegroundWindow(h);
+        // Windows only lets the app that got the last key or click change the front window.
+        // After a Win+number press caught by the keyboard hook that's not us, so borrow the
+        // front app's input state for a moment, which lifts the restriction.
+        let fg = GetForegroundWindow();
+        if fg != h && !fg.is_invalid() {
+            let mut msg = MSG::default();
+            let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE); // gives this thread an input queue
+            let me = GetCurrentThreadId();
+            let theirs = GetWindowThreadProcessId(fg, None);
+            if theirs != 0 && theirs != me && AttachThreadInput(me, theirs, true).as_bool() {
+                let _ = BringWindowToTop(h);
+                let _ = SetForegroundWindow(h);
+                let _ = AttachThreadInput(me, theirs, false);
+            }
+        }
     }
 }
 

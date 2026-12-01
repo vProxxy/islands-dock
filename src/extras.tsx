@@ -398,13 +398,41 @@ export function DownloadsPanel({
   wantIcons: (t: string[]) => void;
   close: () => void;
 }) {
+  const [folder, setFolder] = useState<string | null>(null);
+  useEffect(() => {
+    api.downloadsFolder().then(setFolder);
+  }, []);
+  return folder ? (
+    <FolderPanel folder={folder} name="Downloads" icons={icons} wantIcons={wantIcons} close={close} limit={12} />
+  ) : null;
+}
+
+/**
+ * The newest things in a folder as a grid of icons, with "Open in Explorer".
+ * Used by the Downloads widget and by folder stacks pinned to the dock.
+ */
+export function FolderPanel({
+  folder,
+  name,
+  icons,
+  wantIcons,
+  close,
+  limit = 15,
+}: {
+  folder: string;
+  name: string;
+  icons: Record<string, string>;
+  wantIcons: (t: string[]) => void;
+  close: () => void;
+  limit?: number;
+}) {
   const [items, setItems] = useState<DownloadItem[] | null>(null);
   useEffect(() => {
-    api.listDownloads(12).then((d) => {
+    api.listFolder(folder, limit).then((d) => {
       setItems(d);
       wantIcons(d.map((x) => x.path));
     });
-  }, [wantIcons]);
+  }, [folder, limit, wantIcons]);
   const open = (path: string) => {
     api.launch(path);
     close();
@@ -412,16 +440,11 @@ export function DownloadsPanel({
   return (
     <div className="widget-panel-body">
       <div className="stat-row">
-        <span className="strong">Downloads</span>
-        <button
-          className="pill-btn"
-          onClick={() =>
-            api.downloadsFolder().then((f) => {
-              if (f) open(f);
-            })
-          }
-        >
-          Open folder
+        <span className="strong folder-title" title={folder}>
+          {name}
+        </span>
+        <button className="pill-btn" onClick={() => open(folder)}>
+          Open in Explorer
         </button>
       </div>
       {items && items.length === 0 && <span className="muted small">Nothing here yet.</span>}
