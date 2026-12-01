@@ -85,7 +85,7 @@ pub fn app_id_to_exe(id: &str) -> Option<String> {
 }
 
 /// The app ID Windows gives a program that doesn't pick its own (what jump lists are filed under).
-fn default_app_id(exe: &str) -> String {
+pub(crate) fn default_app_id(exe: &str) -> String {
     if exe.to_lowercase().ends_with("\\explorer.exe") {
         return "Microsoft.Windows.Explorer".into();
     }

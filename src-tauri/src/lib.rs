@@ -4,6 +4,7 @@ mod desktops;
 mod gamemode;
 mod games;
 mod icons;
+mod jumptasks;
 mod media;
 mod quick;
 mod settings;
@@ -461,6 +462,8 @@ pub fn run() {
             dock_keyboard,
             desktops::virtual_desktops,
             desktops::switch_desktop,
+            jumptasks::jump_tasks,
+            jumptasks::run_jump_task,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
