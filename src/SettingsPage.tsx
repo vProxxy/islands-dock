@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { checkNow } from "./updates";
-import { api, type Pin, type StartApp } from "./api";
+import { api, folderPin, type Pin, type StartApp } from "./api";
 import { AppIcon } from "./App";
 import { Icon } from "./icons";
 import { applySettings, DEFAULT_SETTINGS, saveSettings, THEMES, type Settings } from "./settings";
@@ -187,10 +187,18 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
 
 // ---------- pinned apps ----------
 
+const FOLDER_CHOICES = [
+  ["downloads", "Downloads"],
+  ["documents", "Documents"],
+  ["desktop", "Desktop"],
+  ["pictures", "Pictures"],
+] as const;
+
 function PinsEditor() {
   const [pins, setPins] = useState<Pin[]>([]);
   const [icons, setIcons] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
+  const [addingFolder, setAddingFolder] = useState(false);
   const [startApps, setStartApps] = useState<StartApp[]>([]);
   const [q, setQ] = useState("");
 
@@ -232,6 +240,11 @@ function PinsEditor() {
     const pin = await api.pinFromShortcut(a.target);
     commit([...pins, pin]);
   };
+  const addFolder = (path: string) => {
+    setAddingFolder(false);
+    if (pins.some((p) => p.folder?.toLowerCase() === path.toLowerCase())) return;
+    commit([...pins, folderPin(path)]);
+  };
 
   return (
     <div className="s-card">
@@ -241,6 +254,7 @@ function PinsEditor() {
             <AppIcon name={p.name} src={p.target ? icons[p.target] : undefined} size={36} />
             <span className="s-pin-name">
               {p.name}
+              {p.folder && p.target && <span className="s-hint"> — folder</span>}
               {!p.target && <span className="s-hint"> — not found on this PC</span>}
             </span>
             <button className="s-icon-btn" aria-label={`Move ${p.name} left`} disabled={i === 0} onClick={() => move(i, -1)}>
@@ -255,10 +269,35 @@ function PinsEditor() {
           </li>
         ))}
       </ul>
+      {addingFolder && (
+        <div className="s-add" role="group" aria-label="Pin a folder">
+          <span className="s-hint">Clicking a folder on the dock shows its newest files.</span>
+          <div className="s-actions">
+            {FOLDER_CHOICES.map(([id, label]) => (
+              <button key={id} className="s-btn" onClick={() => api.knownFolder(id).then((p) => p && addFolder(p))}>
+                {label}
+              </button>
+            ))}
+            <button className="s-btn" onClick={() => api.pickFolder().then((p) => p && addFolder(p))}>
+              Choose a folder…
+            </button>
+            <button className="s-btn danger" onClick={() => setAddingFolder(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {!adding ? (
-        <button className="s-btn" onClick={openAdd}>
-          <Icon name="plus" /> Pin an app
-        </button>
+        !addingFolder && (
+          <div className="s-actions">
+            <button className="s-btn" onClick={openAdd}>
+              <Icon name="plus" /> Pin an app
+            </button>
+            <button className="s-btn" onClick={() => setAddingFolder(true)}>
+              <Icon name="plus" /> Pin a folder
+            </button>
+          </div>
+        )
       ) : (
         <div className="s-add">
           <label className="s-search">
@@ -429,6 +468,12 @@ export default function SettingsPage() {
               onChange={(trayIcons) => update({ trayIcons })}
             />
             <Toggle label="Clock" checked={s.showClock} onChange={(showClock) => update({ showClock })} />
+            <Toggle
+              label="Show desktop button"
+              hint="A slim strip at the far right of the dock. Click it to minimise everything; click again to bring it all back."
+              checked={s.showDesktopButton}
+              onChange={(showDesktopButton) => update({ showDesktopButton })}
+            />
           </div>
         </section>
 
@@ -448,8 +493,16 @@ export default function SettingsPage() {
               checked={s.showBadges}
               onChange={(showBadges) => update({ showBadges })}
             />
+            <Toggle
+              label="Win+1 to Win+9 open pinned apps"
+              hint="Like the Windows taskbar: Win+1 is your first pinned app, Win+2 the second, and so on."
+              checked={s.pinHotkeys}
+              onChange={(pinHotkeys) => update({ pinHotkeys })}
+            />
             <Row label="Tips">
-              <span className="s-hint s-tip">Drag icons to reorder · right-click for pin, new window and close</span>
+              <span className="s-hint s-tip">
+                Drag icons to reorder · right-click for pin, new window and close · drop files on an app to open them with it
+              </span>
             </Row>
           </div>
         </section>

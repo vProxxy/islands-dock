@@ -20,16 +20,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY,
-    VK_LWIN,
+    GetAsyncKeyState, RegisterHotKey, SendInput, UnregisterHotKey, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOD_NOREPEAT, MOD_WIN, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    VK_SHIFT,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SHAppBarMessage, SetWindowSubclass, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetSystemMetrics, GetWindowRect, IsWindowVisible, RegisterShellHookWindow,
-    RegisterWindowMessageW, SetWindowPos, ShowWindow,
-    SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE,
-    WM_APP,
+    CallNextHookEx, DispatchMessageW, FindWindowExW, GetMessageW, GetSystemMetrics, GetWindowRect, IsWindowVisible,
+    RegisterShellHookWindow, RegisterWindowMessageW, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage,
+    HC_ACTION, KBDLLHOOKSTRUCT, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE, WH_KEYBOARD_LL, WM_APP, WM_HOTKEY, WM_KEYDOWN,
+    WM_SYSKEYDOWN,
 };
 
 // Shell app-bar messages and flags (shellapi.h).
@@ -159,6 +162,13 @@ unsafe extern "system" fn dock_subclass(
         }
         return LRESULT(0);
     }
+    if msg == WM_HOTKEY {
+        let id = wp.0 as i32;
+        if (HOTKEY_BASE..HOTKEY_BASE + 9).contains(&id) {
+            emit_pin_hotkey((id - HOTKEY_BASE) as u32);
+            return LRESULT(0);
+        }
+    }
     let shell_msg = SHELLHOOK_MSG.load(Ordering::Relaxed);
     if shell_msg != 0 && msg == shell_msg {
         if let Some(app) = APP.get() {
@@ -196,11 +206,131 @@ static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 /// shell-hook messages (window opened/closed/flashing). Call once, on the main thread.
 pub fn install_window_hooks(dock: HWND, app: tauri::AppHandle) {
     let _ = APP.set(app);
+    MAIN_HWND.store(dock.0 as isize, Ordering::Relaxed);
     unsafe {
         SHELLHOOK_MSG.store(RegisterWindowMessageW(w!("SHELLHOOK")), Ordering::Relaxed);
         let _ = RegisterShellHookWindow(dock);
         let _ = SetWindowSubclass(dock, Some(dock_subclass), 1, 0);
     }
+}
+
+// ---------- Win+1 … Win+9 open the pinned apps ----------
+//
+// Windows' own taskbar owns these keys even while it's hidden. We first try to register them
+// as normal hotkeys; if Explorer already holds them, a low-level keyboard hook catches
+// Win+digit before Explorer sees it (and lets every other key through untouched).
+
+const HOTKEY_BASE: i32 = 0x1D00;
+/// The "Win+1…9 open pinned apps" setting.
+static PIN_HOTKEYS: AtomicBool = AtomicBool::new(false);
+static HOTKEYS_REGISTERED: AtomicBool = AtomicBool::new(false);
+static KEY_HOOK_STARTED: AtomicBool = AtomicBool::new(false);
+/// The digit key currently held down through the hook (so key repeat doesn't fire again).
+static HELD_DIGIT: AtomicU32 = AtomicU32::new(0);
+/// The dock window, whether or not it's replacing the taskbar.
+static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
+
+fn emit_pin_hotkey(index: u32) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit("pin-hotkey", index);
+    }
+}
+
+/// Turns Win+1…9 on or off. Call on the main thread (hotkeys belong to the dock window's thread).
+pub fn set_pin_hotkeys(on: bool) {
+    PIN_HOTKEYS.store(on, Ordering::Relaxed);
+    let h = MAIN_HWND.load(Ordering::Relaxed);
+    if h == 0 {
+        return;
+    }
+    let hwnd = HWND(h as *mut _);
+    unsafe {
+        if !on {
+            if HOTKEYS_REGISTERED.swap(false, Ordering::Relaxed) {
+                for i in 0..9 {
+                    let _ = UnregisterHotKey(Some(hwnd), HOTKEY_BASE + i);
+                }
+            }
+            return; // a running hook just stops catching keys (it checks PIN_HOTKEYS)
+        }
+        if HOTKEYS_REGISTERED.load(Ordering::Relaxed) || KEY_HOOK_STARTED.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut ok = 0;
+        for i in 0..9 {
+            if RegisterHotKey(Some(hwnd), HOTKEY_BASE + i, MOD_WIN | MOD_NOREPEAT, b'1' as u32 + i as u32).is_ok() {
+                ok += 1;
+            }
+        }
+        if ok == 9 {
+            HOTKEYS_REGISTERED.store(true, Ordering::Relaxed);
+            crate::log("pin hotkeys: registered Win+1..9");
+            return;
+        }
+        for i in 0..9 {
+            let _ = UnregisterHotKey(Some(hwnd), HOTKEY_BASE + i);
+        }
+    }
+    crate::log("pin hotkeys: Windows holds Win+1..9, using a keyboard hook");
+    start_key_hook();
+}
+
+fn key_down(vk: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000 != 0 }
+}
+
+unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && PIN_HOTKEYS.load(Ordering::Relaxed) {
+        let kb = &*(lp.0 as *const KBDLLHOOKSTRUCT);
+        let vk = kb.vkCode;
+        // Key presses sent by other programs (macro tools) count too. The blank key we send
+        // below isn't a digit, so it can't loop back in here.
+        if (b'1' as u32..=b'9' as u32).contains(&vk) {
+            let msg = wp.0 as u32;
+            let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+            let win = key_down(VK_LWIN) || key_down(VK_RWIN);
+            let other_mods = key_down(VK_SHIFT) || key_down(VK_CONTROL) || key_down(VK_MENU);
+            if down && win && !other_mods {
+                if HELD_DIGIT.swap(vk, Ordering::Relaxed) != vk {
+                    emit_pin_hotkey(vk - b'1' as u32);
+                    // Releasing Win after a swallowed key would open the Start menu, because
+                    // Windows thinks Win was pressed on its own. A harmless unassigned key stops that.
+                    let blank = VIRTUAL_KEY(0xE8);
+                    let inputs = [key(blank, false), key(blank, true)];
+                    SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+                }
+                return LRESULT(1);
+            }
+            if !down && HELD_DIGIT.load(Ordering::Relaxed) == vk {
+                HELD_DIGIT.store(0, Ordering::Relaxed);
+                return LRESULT(1); // the matching key-up of a swallowed press
+            }
+        }
+    }
+    CallNextHookEx(None, code, wp, lp)
+}
+
+/// Low-level keyboard hooks run on the thread that set them, which needs a message loop.
+fn start_key_hook() {
+    if KEY_HOOK_STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    std::thread::spawn(|| unsafe {
+        let module = GetModuleHandleW(None).ok();
+        match SetWindowsHookExW(WH_KEYBOARD_LL, Some(key_hook), module.map(|m| m.into()), 0) {
+            Ok(_) => {
+                let mut msg = MSG::default();
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+            Err(e) => {
+                crate::log(&format!("pin hotkeys: keyboard hook failed: {e}"));
+                KEY_HOOK_STARTED.store(false, Ordering::Relaxed);
+            }
+        }
+    });
 }
 
 /// Changes how much of the screen bottom the dock reserves (physical px).

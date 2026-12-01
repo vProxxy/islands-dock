@@ -68,6 +68,8 @@ export type Settings = {
   showLabels: boolean;
   showBadges: boolean;
   windowPreviews: boolean;
+  pinHotkeys: boolean;
+  showDesktopButton: boolean;
   widgetWeather: boolean;
   widgetCpu: boolean;
   widgetRam: boolean;
@@ -114,6 +116,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showLabels: true,
   showBadges: true,
   windowPreviews: true,
+  pinHotkeys: true,
+  showDesktopButton: true,
   widgetWeather: true,
   widgetCpu: true,
   widgetRam: true,

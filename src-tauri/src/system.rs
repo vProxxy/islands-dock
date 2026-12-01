@@ -200,12 +200,12 @@ pub fn system_stats() -> SystemStats {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadItem {
-    name: String,
-    path: String,
+    pub name: String,
+    pub path: String,
     /// Unix ms.
-    modified: u64,
-    is_dir: bool,
-    size: u64,
+    pub modified: u64,
+    pub is_dir: bool,
+    pub size: u64,
 }
 
 fn downloads_dir() -> Option<PathBuf> {
@@ -226,6 +226,12 @@ pub fn downloads_folder() -> Option<String> {
 #[tauri::command]
 pub fn list_downloads(limit: Option<usize>) -> Vec<DownloadItem> {
     let Some(dir) = downloads_dir() else { return Vec::new() };
+    list_dir(&dir, limit.unwrap_or(16))
+}
+
+/// The newest `limit` things in a folder, newest first. Hidden files, desktop.ini and
+/// half-finished downloads are left out.
+pub fn list_dir(dir: &std::path::Path, limit: usize) -> Vec<DownloadItem> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut items: Vec<DownloadItem> = entries
         .flatten()
@@ -255,7 +261,7 @@ pub fn list_downloads(limit: Option<usize>) -> Vec<DownloadItem> {
         })
         .collect();
     items.sort_by(|a, b| b.modified.cmp(&a.modified));
-    items.truncate(limit.unwrap_or(16));
+    items.truncate(limit);
     items
 }
 

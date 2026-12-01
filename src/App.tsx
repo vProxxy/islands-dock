@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useSettings, type Settings } from "./settings";
 import {
   api,
@@ -21,6 +22,7 @@ import {
   CalendarPanel,
   DownloadsPanel,
   enabledWidgets,
+  FolderPanel,
   KeyboardButton,
   NotePanel,
   SoundPanel,
@@ -51,6 +53,7 @@ type Panel =
   | "wifi"
   | "update"
   | "games"
+  | "stack"
   | `widget:${WidgetId}`;
 
 const DISMISSED_UPDATE_KEY = "islands-dismissed-update";
@@ -117,13 +120,38 @@ type DockEntry = {
   exe?: string; // set for running, unpinned apps
   aumid?: string; // the app's Windows ID, when the pin has one (for jump lists)
   programPath?: string; // the app's exe, when known (opens jump-list items with it)
+  folder?: string; // set for a folder stack
 };
+
+/**
+ * What clicking an app (or pressing Win+its number) does, like the Windows taskbar:
+ * launch it if it isn't running, bring it forward if it is, and if it's already in front,
+ * cycle to its next window or minimise it.
+ */
+function activateApp(e: DockEntry) {
+  if (!e.windows.length) {
+    if (e.launchTarget) api.launch(e.launchTarget);
+    return;
+  }
+  // A minimised window can still be Windows' "foreground" window; that doesn't count as in front.
+  const fg = e.windows.find((w) => w.foreground && !w.minimized);
+  if (fg) {
+    const i = e.windows.indexOf(fg);
+    if (e.windows.length > 1) api.focusWindow(e.windows[(i + 1) % e.windows.length].hwnd);
+    else api.minimizeWindow(fg.hwnd);
+  } else {
+    api.focusWindow(e.windows[0].hwnd);
+  }
+}
 
 type DockButtonProps = {
   e: DockEntry;
   showLabel: boolean;
   attention: boolean;
   dragging: boolean;
+  dropTarget: boolean;
+  open: boolean;
+  onActivate: (e: DockEntry, el: HTMLElement) => void;
   consumeDragClick: () => boolean;
   onHover: (e: DockEntry, el: HTMLElement) => void;
   onLeave: () => void;
@@ -135,25 +163,23 @@ type DockButtonProps = {
   };
 };
 
-function DockButton({ e, showLabel, attention, dragging, consumeDragClick, onHover, onLeave, onMenu, dragHandlers }: DockButtonProps) {
+function DockButton({
+  e,
+  showLabel,
+  attention,
+  dragging,
+  dropTarget,
+  open,
+  onActivate,
+  consumeDragClick,
+  onHover,
+  onLeave,
+  onMenu,
+  dragHandlers,
+}: DockButtonProps) {
   const running = e.windows.length > 0;
   const fg = e.windows.find((w) => w.foreground);
 
-  const onClick = () => {
-    if (consumeDragClick()) return;
-    if (!running) {
-      if (e.launchTarget) api.launch(e.launchTarget);
-      return;
-    }
-    if (fg) {
-      // Active app: cycle to its next window, or minimise if it only has one.
-      const i = e.windows.indexOf(fg);
-      if (e.windows.length > 1) api.focusWindow(e.windows[(i + 1) % e.windows.length].hwnd);
-      else api.minimizeWindow(fg.hwnd);
-    } else {
-      api.focusWindow(e.windows[0].hwnd);
-    }
-  };
   // Middle-click always starts a new copy, like the Windows taskbar.
   const onAuxClick = (ev: React.MouseEvent) => {
     if (ev.button === 1 && e.launchTarget) api.launch(e.launchTarget);
@@ -161,11 +187,24 @@ function DockButton({ e, showLabel, attention, dragging, consumeDragClick, onHov
 
   return (
     <button
-      className={"dock-app" + (attention ? " attention" : "") + (dragging ? " dragging" : "")}
+      className={
+        "dock-app" +
+        (attention ? " attention" : "") +
+        (dragging ? " dragging" : "") +
+        (dropTarget ? " drop-target" : "") +
+        (e.folder ? " folder-stack" : "") +
+        (open ? " stack-open" : "")
+      }
       title={showLabel ? undefined : e.name}
-      aria-label={e.name + (running ? `, ${e.windows.length} window${e.windows.length > 1 ? "s" : ""}` : "")}
+      aria-label={
+        e.name + (e.folder ? ", folder" : running ? `, ${e.windows.length} window${e.windows.length > 1 ? "s" : ""}` : "")
+      }
+      aria-expanded={e.folder ? open : undefined}
       data-pin-index={e.pinIndex}
-      onClick={onClick}
+      data-entry-key={e.key}
+      onClick={(ev) => {
+        if (!consumeDragClick()) onActivate(e, ev.currentTarget);
+      }}
       onAuxClick={onAuxClick}
       onMouseEnter={(ev) => onHover(e, ev.currentTarget)}
       onMouseLeave={onLeave}
@@ -553,6 +592,7 @@ const PANEL_W: Partial<Record<string, number>> = {
   music: 460,
   "widget:downloads": 440,
   "widget:weather": 380,
+  stack: 440,
 };
 const panelWidth = (p: string) => PANEL_W[p] ?? 340;
 
@@ -681,6 +721,7 @@ export default function App() {
         pinIndex: i,
         aumid: p.aumid,
         programPath: ws[0]?.exe || (p.exe && !p.exe.includes("%") ? p.exe : undefined),
+        folder: p.folder ? p.target ?? p.folder : undefined,
       };
     });
     const groups = new Map<string, WinInfo[]>();
@@ -702,6 +743,70 @@ export default function App() {
   }, [pins, wins, icons, names, settings.showRunningApps]);
   const allEntries = useMemo(() => [...entries.pinned, ...entries.others], [entries]);
   const menuEntry = allEntries.find((e) => e.key === menuKey) ?? null;
+  const entriesRef = useLatest(entries);
+  const allEntriesRef = useLatest(allEntries);
+  const menuKeyRef = useLatest(menuKey);
+
+  /** A click on a dock icon: folders open their stack, apps launch / switch / minimise. */
+  const activate = useCallback(
+    (e: DockEntry, el?: HTMLElement | null) => {
+      window.clearTimeout(hoverTimer.current);
+      if (e.folder) {
+        const isOpen = panelRef.current === "stack" && menuKeyRef.current === e.key;
+        setMenuKey(e.key);
+        openPanel(isOpen ? null : "stack", el ?? document.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(e.key)}"]`));
+        return;
+      }
+      if (panelRef.current === "previews" || panelRef.current === "stack") openPanel(null);
+      activateApp(e);
+    },
+    [openPanel, panelRef, menuKeyRef],
+  );
+
+  // Win+1 … Win+9: the same as clicking that pinned app. Rust catches the keys.
+  useEffect(() => {
+    const un = listen<number>("pin-hotkey", async (ev) => {
+      const e = entriesRef.current.pinned[ev.payload];
+      if (!e) return;
+      if (e.folder) return activate(e);
+      // Use a fresh look at the open windows, so "already in front → minimise" is right.
+      const fresh = await api.listWindows();
+      setWins(fresh);
+      const pin = pinsRef.current[ev.payload];
+      activate({ ...e, windows: pin ? windowsForPin(pin, fresh) : e.windows });
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [activate, entriesRef, pinsRef]);
+
+  // Files dragged from Explorer onto an app's icon open in that app.
+  const [dropKey, setDropKey] = useState<string | null>(null);
+  useEffect(() => {
+    const keyAt = (pos: { x: number; y: number }) => {
+      const scale = window.devicePixelRatio || 1;
+      const el = document.elementFromPoint(pos.x / scale, pos.y / scale)?.closest<HTMLElement>("[data-entry-key]");
+      const e = el && allEntriesRef.current.find((x) => x.key === el.dataset.entryKey);
+      return e && !e.folder && (e.programPath || e.launchTarget || e.aumid) ? e : null;
+    };
+    const un = getCurrentWebview().onDragDropEvent(({ payload: p }) => {
+      if (p.type === "enter" || p.type === "over") {
+        setDropKey(keyAt(p.position)?.key ?? null);
+      } else if (p.type === "leave") {
+        setDropKey(null);
+      } else if (p.type === "drop") {
+        setDropKey(null);
+        const e = keyAt(p.position);
+        if (!e || !p.paths.length) return;
+        api
+          .openFilesWith(e.programPath, e.launchTarget, e.aumid, p.paths)
+          .catch((err) => api.logMessage(`drop onto ${e.name} failed: ${err}`));
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [allEntriesRef]);
 
   useEffect(() => {
     want(entries.others.map((e) => e.exe));
@@ -885,6 +990,9 @@ export default function App() {
       showLabel={settings.showLabels && dragKey === null}
       attention={settings.showBadges && e.windows.some((w) => attention.has(w.hwnd) && !w.foreground)}
       dragging={dragKey === e.key}
+      dropTarget={dropKey === e.key}
+      open={panel === "stack" && menuKey === e.key}
+      onActivate={activate}
       consumeDragClick={consumeDragClick}
       onHover={onAppHover}
       onLeave={onAppLeave}
@@ -1021,6 +1129,17 @@ export default function App() {
           )}
         </button>
       )}
+      {settings.showDesktopButton && (
+        <button
+          className="show-desktop island"
+          aria-label="Show desktop"
+          title="Show desktop"
+          onClick={() => {
+            openPanel(null);
+            api.toggleDesktop().catch((err) => api.logMessage(`show desktop failed: ${err}`));
+          }}
+        />
+      )}
     </>
   );
 
@@ -1117,7 +1236,7 @@ export default function App() {
               openPanel(null);
             }}
           >
-            Open new window
+            {e.folder ? "Open in Explorer" : "Open new window"}
           </button>
         )}
         {e.pinIndex !== undefined ? (
@@ -1167,6 +1286,12 @@ export default function App() {
         onLeave={onAppLeave}
         close={closePanel}
       />
+    );
+  } else if (panel === "stack" && menuEntry?.folder) {
+    panelEl = (
+      <div className="panel anchored widget-panel island" role="dialog" aria-label={menuEntry.name} style={anchoredStyle("stack")}>
+        <FolderPanel folder={menuEntry.folder} name={menuEntry.name} icons={icons} wantIcons={want} close={closePanel} />
+      </div>
     );
   } else if (panel === "games") {
     panelEl = <GamesPanel close={closePanel} icons={icons} wantIcons={want} />;

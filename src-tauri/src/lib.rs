@@ -6,6 +6,7 @@ mod icons;
 mod media;
 mod settings;
 mod shellapps;
+mod stacks;
 mod system;
 mod taskbar;
 mod tray;
@@ -185,6 +186,10 @@ fn save_settings(app: tauri::AppHandle, settings: Settings) -> Result<Settings, 
     let old = settings::current();
     let new = settings::save(&app, settings)?;
     taskbar::HIDE_IN_FULLSCREEN.store(new.hide_in_fullscreen, Ordering::Relaxed);
+    if old.pin_hotkeys != new.pin_hotkeys {
+        let on = new.pin_hotkeys;
+        let _ = app.run_on_main_thread(move || taskbar::set_pin_hotkeys(on));
+    }
 
     if let Some(win) = app.get_webview_window("main") {
         if old.replace_taskbar != new.replace_taskbar {
@@ -342,6 +347,9 @@ pub fn run() {
             let win = app.get_webview_window("main").expect("main window");
             set_no_activate(&win, true);
             taskbar::install_window_hooks(HWND(win.hwnd()?.0 as _), app.handle().clone());
+            taskbar::set_pin_hotkeys(s.pin_hotkeys);
+            // The window is created visible (tauri.conf.json): files dropped onto app icons only
+            // reach us if WebView2's inner windows already exist when Tauri hooks up drag-and-drop.
             win.show()?;
             apply_replace_mode(app.handle(), s.replace_taskbar);
             start_click_through(app.handle().clone());
@@ -398,6 +406,11 @@ pub fn run() {
             shellapps::jump_list,
             shellapps::open_with,
             shellapps::power,
+            stacks::list_folder,
+            stacks::known_folder,
+            stacks::pick_folder,
+            stacks::toggle_desktop,
+            stacks::open_files_with,
             games::list_games,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
