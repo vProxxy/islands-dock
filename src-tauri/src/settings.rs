@@ -93,7 +93,7 @@ impl Default for Settings {
             hide_in_fullscreen: true,
             auto_hide: false,
             reveal_delay: 150.0,
-            game_pill: true,
+            game_pill: false,
             game_pill_corner: "top-right".into(),
             show_games_button: true,
             tray_icons: true,

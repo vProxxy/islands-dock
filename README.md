@@ -43,8 +43,9 @@ From 0.9.0 on, the dock **updates itself**: when a new release comes out, a card
 - **Companion apps** — per game, apps to open while you play (run as admin if they need it, closed
   again afterwards) and apps to close to free memory (opened again afterwards). They kick in
   whenever the game is full screen, however you launched it.
-- **Gaming mode** — during full-screen games, a click-through pill in a corner shows the game,
-  GPU temperature and load, CPU, RAM, the time, and how many apps wanted you while you played.
+- **Gaming mode** — the dock gets out of the way of full-screen games. Optionally (off unless you
+  turn it on in Settings → Gaming), a click-through pill in a corner shows the game, GPU
+  temperature and load, CPU, RAM, the time, and how many apps wanted you while you played.
 - **Now playing** — whatever Windows' media controls see (Spotify, browsers…), with album art on a
   spinning record and play/pause/skip.
 - **Tray icons** — hosts the real notification-area icons (Steam, Discord, VPNs…) and passes clicks

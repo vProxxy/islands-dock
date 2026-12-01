@@ -115,7 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideInFullscreen: true,
   autoHide: false,
   revealDelay: 150,
-  gamePill: true,
+  gamePill: false,
   gamePillCorner: "top-right",
   showGamesButton: true,
   trayIcons: true,
