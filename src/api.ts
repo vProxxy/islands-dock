@@ -34,6 +34,18 @@ export type NowPlaying = {
 
 export type StartApp = { name: string; target: string; aumid?: string | null };
 export type JumpItem = { name: string; path: string };
+export type Game = {
+  id: string;
+  name: string;
+  store: string;
+  launch: string;
+  art: string | null;
+  artUrl: string | null;
+  icon: string | null;
+  lastPlayed: number;
+};
+export type GameModeState = { active: boolean; name: string; exe: string };
+export type GpuStats = { name: string; temp: number; load: number; memUsed: number; memTotal: number; power: number };
 export type PowerAction = "lock" | "sleep" | "restart" | "shutdown" | "signout";
 
 export type KeyboardState = { current: number; layouts: { id: number; tag: string }[] };
@@ -94,6 +106,9 @@ export const api = {
   openWith: (exe: string | undefined, path: string) => invoke<void>("open_with", { exe, path }),
   power: (action: PowerAction) => invoke<void>("power", { action }),
   logMessage: (message: string) => invoke<void>("log_message", { message }),
+  listGames: () => invoke<Game[]>("list_games"),
+  gameModeState: () => invoke<GameModeState>("game_mode_state"),
+  gpuStats: () => invoke<GpuStats | null>("gpu_stats"),
   wifiState: () => invoke<WifiState>("wifi_state"),
   wifiScan: () => invoke<void>("wifi_scan"),
   wifiConnect: (ssid: string, password?: string) => invoke<void>("wifi_connect", { ssid, password }),

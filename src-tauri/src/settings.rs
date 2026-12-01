@@ -20,6 +20,11 @@ pub struct Settings {
     /// How long (ms) the mouse must rest on the bottom edge to bring a hidden dock back.
     pub reveal_delay: f64,
     // App icons
+    // Gaming
+    /// Show the stats pill while a full-screen game is in front.
+    pub game_pill: bool,
+    pub game_pill_corner: String, // "top-right" | "top-left" | "bottom-right" | "bottom-left"
+    pub show_games_button: bool,
     /// Host tray icons ourselves and show them in the dock (takes effect on restart).
     pub tray_icons: bool,
     pub show_labels: bool,
@@ -72,6 +77,9 @@ impl Default for Settings {
             hide_in_fullscreen: true,
             auto_hide: false,
             reveal_delay: 150.0,
+            game_pill: true,
+            game_pill_corner: "top-right".into(),
+            show_games_button: true,
             tray_icons: true,
             show_labels: true,
             show_badges: true,
@@ -130,6 +138,9 @@ impl Settings {
         ];
         if !THEMES.contains(&self.theme.as_str()) {
             self.theme = "dark".into();
+        }
+        if !["top-right", "top-left", "bottom-right", "bottom-left"].contains(&self.game_pill_corner.as_str()) {
+            self.game_pill_corner = "top-right".into();
         }
         if self.apps_position != "left" {
             self.apps_position = "center".into();

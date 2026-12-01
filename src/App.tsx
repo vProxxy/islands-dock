@@ -15,6 +15,7 @@ import {
   type WinInfo,
 } from "./api";
 import { installUpdate, useUpdate } from "./updates";
+import { GamesPanel } from "./gaming";
 import { Icon } from "./icons";
 import {
   CalendarPanel,
@@ -49,6 +50,7 @@ type Panel =
   | "tray"
   | "wifi"
   | "update"
+  | "games"
   | `widget:${WidgetId}`;
 
 const DISMISSED_UPDATE_KEY = "islands-dismissed-update";
@@ -906,6 +908,16 @@ export default function App() {
         <Icon name={panel === "launcher" ? "close" : "plus"} />
         {update && panel !== "launcher" && <span className="update-dot" aria-label="Update available" />}
       </button>
+      {settings.showGamesButton && (
+        <button
+          className={"games-btn island" + (panel === "games" ? " open" : "")}
+          aria-label={panel === "games" ? "Close games" : "Games"}
+          title="Games"
+          onClick={(e) => openPanel(panel === "games" ? null : "games", e.currentTarget)}
+        >
+          <Icon name="gamepad" />
+        </button>
+      )}
       <div
         ref={mag.ref}
         className={"apps island" + (mag.active ? " magnifying" : "")}
@@ -1156,6 +1168,8 @@ export default function App() {
         close={closePanel}
       />
     );
+  } else if (panel === "games") {
+    panelEl = <GamesPanel close={closePanel} icons={icons} wantIcons={want} />;
   } else if (panel === "update" && update) {
     const firstLine = (update.body ?? "")
       .split("\n")

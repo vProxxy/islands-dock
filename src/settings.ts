@@ -61,6 +61,9 @@ export type Settings = {
   hideInFullscreen: boolean;
   autoHide: boolean;
   revealDelay: number;
+  gamePill: boolean;
+  gamePillCorner: "top-right" | "top-left" | "bottom-right" | "bottom-left";
+  showGamesButton: boolean;
   trayIcons: boolean;
   showLabels: boolean;
   showBadges: boolean;
@@ -104,6 +107,9 @@ export const DEFAULT_SETTINGS: Settings = {
   hideInFullscreen: true,
   autoHide: false,
   revealDelay: 150,
+  gamePill: true,
+  gamePillCorner: "top-right",
+  showGamesButton: true,
   trayIcons: true,
   showLabels: true,
   showBadges: true,
