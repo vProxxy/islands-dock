@@ -121,6 +121,12 @@ fn nvml() -> Option<&'static Nvml> {
     N.get_or_init(|| Nvml::init().ok()).as_ref()
 }
 
+/// Just the GPU temperature in °C (for the TEMP widget). None without an NVIDIA card.
+pub fn gpu_temp() -> Option<f64> {
+    let d = nvml()?.device_by_index(0).ok()?;
+    d.temperature(TemperatureSensor::Gpu).ok().map(f64::from).filter(|&t| t > 0.0)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GpuStats {

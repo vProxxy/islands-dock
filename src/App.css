@@ -1337,6 +1337,17 @@ textarea {
   align-items: center;
   justify-content: center;
 }
+/* Temperatures above 80 °C */
+.ring.hot {
+  background: conic-gradient(#ff4d4f 0 var(--p), var(--island-2) var(--p) 100%);
+}
+.bar-fill.hot {
+  background: #ff4d4f;
+}
+.temp-hot {
+  color: #ff4d4f;
+  font-weight: 700;
+}
 .ring-inner {
   width: 22px;
   height: 22px;

@@ -619,7 +619,10 @@ export default function App() {
 
   const widgets = enabledWidgets(settings);
   const weather = useWeather(settings);
-  const { stats, history } = useStats(settings.widgetCpu || settings.widgetRam || settings.widgetStorage);
+  const { stats, history } = useStats(
+    settings.widgetCpu || settings.widgetRam || settings.widgetTemp || settings.widgetStorage,
+    settings.widgetTemp,
+  );
   const { audio, refresh: refreshAudio, setAudio } = useAudio(panel === "sound");
   const trayItems = useTray(settings.trayIcons);
   const update = useUpdate(settings.autoUpdate);
@@ -1368,8 +1371,8 @@ export default function App() {
             api.openSettings();
           }}
         />
-      ) : id === "cpu" || id === "ram" || id === "storage" ? (
-        <SystemPanel stats={stats} history={history} />
+      ) : id === "cpu" || id === "ram" || id === "temp" || id === "storage" ? (
+        <SystemPanel stats={stats} history={history} tempUnit={settings.tempUnit} />
       ) : id === "date" ? (
         <CalendarPanel now={now} />
       ) : id === "note" ? (

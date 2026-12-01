@@ -9,6 +9,7 @@ mod shellapps;
 mod stacks;
 mod system;
 mod taskbar;
+mod temps;
 mod tray;
 mod wifi;
 

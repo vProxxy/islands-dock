@@ -70,6 +70,8 @@ pub struct Settings {
     pub clock24h: bool,
     pub clock_show_date: bool,
     pub clock_seconds: bool,
+    // Widgets added later
+    pub widget_temp: bool,
 }
 
 impl Default for Settings {
@@ -120,6 +122,7 @@ impl Default for Settings {
             clock24h: false,
             clock_show_date: true,
             clock_seconds: false,
+            widget_temp: true,
         }
     }
 }
