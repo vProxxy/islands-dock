@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -9,6 +9,7 @@ import {
   SYSTEM_LINKS,
   type Desktops,
   type HitRect,
+  type FileHit,
   type JumpItem,
   type JumpTask,
   type NowPlaying,
@@ -21,6 +22,7 @@ import { installUpdate, useUpdate } from "./updates";
 import { GamesPanel } from "./gaming";
 import { QuickPanel } from "./quick";
 import { Icon } from "./icons";
+import { matchSettings, type SettingsPage } from "./launcherSearch";
 import {
   CalendarPanel,
   DownloadsPanel,
@@ -333,6 +335,21 @@ function PowerRow({ close }: { close: () => void }) {
   );
 }
 
+/** One thing the launcher can open: an app, a Windows Settings page, or a file. */
+type LauncherResult =
+  | { kind: "app"; app: StartApp }
+  | { kind: "setting"; page: SettingsPage }
+  | { kind: "file"; file: FileHit };
+
+/** While searching, matching apps show two rows at first so settings and files stay in view. */
+const SEARCH_APP_CAP = 12;
+
+/** "C:\Users\paul\Documents\Work" → "Documents\Work": the folder a file is in, without the user-folder part. */
+function fileFolder(path: string) {
+  const dir = path.replace(/[\\/][^\\/]*$/, "");
+  return dir.replace(/^[a-z]:\\users\\[^\\]+\\?/i, "") || dir;
+}
+
 function LauncherPanel({
   icons,
   wantIcons,
@@ -340,6 +357,7 @@ function LauncherPanel({
   pinnedNames,
   onPin,
   onLaunch,
+  searchFiles,
 }: {
   icons: Record<string, string>;
   wantIcons: (t: string[]) => void;
@@ -347,34 +365,116 @@ function LauncherPanel({
   pinnedNames: Set<string>;
   onPin: (a: StartApp) => void;
   onLaunch: (a: StartApp) => void;
+  searchFiles: boolean;
 }) {
   const [apps, setApps] = useState<StartApp[]>([]);
   const [q, setQ] = useState("");
+  const [files, setFiles] = useState<FileHit[]>([]);
+  const [allApps, setAllApps] = useState(false);
+  const [sel, setSel] = useState(0);
   const [menu, setMenu] = useState<{ app: StartApp; x: number; y: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const fileReq = useRef(0);
 
   useEffect(() => {
     api.listStartApps().then(setApps);
     input.current?.focus();
   }, []);
 
+  // Open the search index's connection now, so the first file search is quick.
+  useEffect(() => {
+    if (searchFiles) api.searchFiles("").catch(() => {});
+  }, [searchFiles]);
+
+  const term = q.trim();
+  const searching = term.length > 0;
+
   const shown = useMemo(() => {
-    const t = q.trim().toLowerCase();
+    const t = term.toLowerCase();
     if (!t) return apps;
     // Names that start with the query come first.
     return apps
       .filter((a) => a.name.toLowerCase().includes(t))
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(t)) - Number(!b.name.toLowerCase().startsWith(t)));
-  }, [apps, q]);
+  }, [apps, term]);
+
+  const settingsHits = useMemo(() => matchSettings(term), [term]);
+
+  // Files: wait until typing pauses, and ignore answers to older searches.
+  useEffect(() => {
+    const id = ++fileReq.current;
+    if (!searchFiles || term.length < 2) {
+      setFiles([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      api
+        .searchFiles(term, 8)
+        .then((hits) => {
+          if (id === fileReq.current) setFiles(hits);
+        })
+        .catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [term, searchFiles]);
+
+  // A new search starts back at the top result with the short app list.
+  useEffect(() => {
+    setSel(0);
+    setAllApps(false);
+  }, [term]);
+
+  const appsShown = searching && !allApps ? shown.slice(0, SEARCH_APP_CAP) : shown;
+  const results: LauncherResult[] = [
+    ...appsShown.map((app) => ({ kind: "app" as const, app })),
+    ...(searching ? settingsHits : []).map((page) => ({ kind: "setting" as const, page })),
+    ...(searching ? files : []).map((file) => ({ kind: "file" as const, file })),
+  ];
+  const current = Math.min(sel, Math.max(0, results.length - 1));
 
   useEffect(() => wantIcons(shown.slice(0, 48).map((a) => a.target)), [shown, wantIcons]);
+  useEffect(() => wantIcons(files.map((f) => f.path)), [files, wantIcons]);
 
-  const open = (a: StartApp) => {
-    api.launch(a.target);
-    onLaunch(a);
+  const openResult = (r: LauncherResult) => {
+    if (r.kind === "app") {
+      api.launch(r.app.target);
+      onLaunch(r.app);
+    }
+    else if (r.kind === "setting") api.launch(r.page.uri);
+    else api.launch(r.file.path);
     close();
   };
+
+  const move = (by: number) => {
+    if (!results.length) return;
+    const next = Math.max(0, Math.min(results.length - 1, current + by));
+    setSel(next);
+    panelRef.current?.querySelector(`[data-result="${next}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+
+  const isSel = (i: number) => searching && i === current;
+  const appButton = (a: StartApp, i: number) => (
+    <button
+      key={a.target}
+      className={"launcher-app" + (isSel(i) ? " selected" : "")}
+      data-result={i}
+      onClick={() => openResult({ kind: "app", app: a })}
+      title={a.name}
+      onPointerDown={(e) => {
+        if (e.button !== 2) return;
+        const box = panelRef.current!.getBoundingClientRect();
+        setMenu({ app: a, x: e.clientX - box.left, y: e.clientY - box.top });
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <AppIcon name={a.name} src={icons[a.target]} size={52} />
+      <span className="launcher-name">{a.name}</span>
+    </button>
+  );
+
+  const settingsStart = appsShown.length;
+  const filesStart = settingsStart + (searching ? settingsHits.length : 0);
 
   return (
     <div
@@ -388,19 +488,28 @@ function LauncherPanel({
     >
       <label className="search">
         <Icon name="search" />
-        <span className="sr-only">Search apps</span>
+        <span className="sr-only">{searchFiles ? "Search apps, settings and files" : "Search apps and settings"}</span>
         <input
           ref={input}
           value={q}
-          placeholder="Search apps"
+          placeholder={searchFiles ? "Search apps, settings and files" : "Search apps and settings"}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && shown[0]) open(shown[0]);
+            if (e.key === "Enter" && results[current]) {
+              e.preventDefault();
+              openResult(results[current]);
+            } else if (e.key === "ArrowDown" && searching) {
+              e.preventDefault();
+              move(1);
+            } else if (e.key === "ArrowUp" && searching) {
+              e.preventDefault();
+              move(-1);
+            }
           }}
         />
       </label>
       <div className="launcher-head">
-        <span className="strong">{q ? "Results" : "All apps"}</span>
+        <span className="strong">{searching ? "Results" : "All apps"}</span>
         <span className="muted small">{shown.length} apps</span>
         <button
           className="launcher-settings"
@@ -413,31 +522,77 @@ function LauncherPanel({
         </button>
       </div>
       <div
-        className="launcher-grid"
+        className="launcher-scroll"
         onScroll={(e) => {
           // Fetch icons for whatever has scrolled into view.
           const el = e.currentTarget;
           const row = Math.floor(el.scrollTop / 96);
-          wantIcons(shown.slice(row * 6, row * 6 + 48).map((a) => a.target));
+          wantIcons(appsShown.slice(row * 6, row * 6 + 48).map((a) => a.target));
         }}
       >
-        {shown.map((a) => (
-          <button
-            key={a.target}
-            className="launcher-app"
-            onClick={() => open(a)}
-            title={a.name}
-            onPointerDown={(e) => {
-              if (e.button !== 2) return;
-              const box = panelRef.current!.getBoundingClientRect();
-              setMenu({ app: a, x: e.clientX - box.left, y: e.clientY - box.top });
-            }}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            <AppIcon name={a.name} src={icons[a.target]} size={52} />
-            <span className="launcher-name">{a.name}</span>
-          </button>
-        ))}
+        {searching && appsShown.length > 0 && (
+          <div className="launcher-section">
+            <span>Apps</span>
+            {shown.length > appsShown.length && (
+              <button className="launcher-more" onClick={() => setAllApps(true)}>
+                Show all {shown.length}
+              </button>
+            )}
+          </div>
+        )}
+        {appsShown.length > 0 && <div className="launcher-grid">{appsShown.map(appButton)}</div>}
+
+        {searching && settingsHits.length > 0 && (
+          <>
+            <div className="launcher-section">
+              <span>Settings</span>
+            </div>
+            {settingsHits.map((p, j) => (
+              <button
+                key={p.uri}
+                className={"launcher-row" + (isSel(settingsStart + j) ? " selected" : "")}
+                data-result={settingsStart + j}
+                onClick={() => openResult({ kind: "setting", page: p })}
+              >
+                <span className="launcher-row-icon">
+                  <Icon name="gear" />
+                </span>
+                <span className="launcher-row-text">
+                  <span className="launcher-row-name">{p.name}</span>
+                  <span className="launcher-row-sub">Windows Settings</span>
+                </span>
+              </button>
+            ))}
+          </>
+        )}
+
+        {searching && files.length > 0 && (
+          <>
+            <div className="launcher-section">
+              <span>Files</span>
+            </div>
+            {files.map((f, j) => (
+              <button
+                key={f.path}
+                className={"launcher-row" + (isSel(filesStart + j) ? " selected" : "")}
+                data-result={filesStart + j}
+                title={f.path}
+                onClick={() => openResult({ kind: "file", file: f })}
+              >
+                <AppIcon name={f.name} src={icons[f.path]} size={32} />
+                <span className="launcher-row-text">
+                  <span className="launcher-row-name">{f.name}</span>
+                  <span className="launcher-row-sub">
+                    {f.isDir ? "Folder in " : ""}
+                    {fileFolder(f.path)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </>
+        )}
+
+        {searching && results.length === 0 && <p className="launcher-empty muted">Nothing found for "{term}"</p>}
       </div>
       <PowerRow close={close} />
       {menu && (
@@ -446,7 +601,7 @@ function LauncherPanel({
             className="menu-item"
             role="menuitem"
             onClick={() => {
-              open(menu.app);
+              openResult({ kind: "app", app: menu.app });
               setMenu(null);
             }}
           >
@@ -1386,6 +1541,7 @@ export default function App() {
         pinnedNames={new Set(pins.map((p) => p.name.toLowerCase()))}
         onPin={pinFromLauncher}
         onLaunch={onLauncherLaunch}
+        searchFiles={settings.searchFiles}
       />
     );
   } else if (panel === "music" && np) {

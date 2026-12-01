@@ -46,6 +46,7 @@ export type JumpTask = {
   file: string;
   index: number;
 };
+export type FileHit = { name: string; path: string; isDir: boolean };
 export type Game = {
   id: string;
   name: string;
@@ -160,6 +161,8 @@ export const api = {
   dockKeyboard: (on: boolean, restore = false) => invoke<void>("dock_keyboard", { on, restore }),
   virtualDesktops: () => invoke<Desktops>("virtual_desktops"),
   switchDesktop: (index: number) => invoke<void>("switch_desktop", { index }),
+  /** Files and folders from the Windows Search index. An empty query just warms the connection up. */
+  searchFiles: (query: string, limit?: number) => invoke<FileHit[]>("search_files", { query, limit }),
 };
 
 /** Virtual desktops: how many, and which one you're on (null if Windows doesn't say). */

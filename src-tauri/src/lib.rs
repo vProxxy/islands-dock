@@ -1,4 +1,5 @@
 mod apps;
+mod filesearch;
 mod audio;
 mod desktops;
 mod gamemode;
@@ -464,6 +465,7 @@ pub fn run() {
             desktops::switch_desktop,
             jumptasks::jump_tasks,
             jumptasks::run_jump_task,
+            filesearch::search_files,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

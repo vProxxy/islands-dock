@@ -646,6 +646,12 @@ export default function SettingsPage() {
               checked={s.hideInFullscreen}
               onChange={(hideInFullscreen) => update({ hideInFullscreen })}
             />
+            <Toggle
+              label="Find files in the launcher"
+              hint="When you type in the launcher, also show matching files and folders from your user folder, like Start-menu search."
+              checked={s.searchFiles}
+              onChange={(searchFiles) => update({ searchFiles })}
+            />
             <div className="s-actions">
               <button
                 className="s-btn"

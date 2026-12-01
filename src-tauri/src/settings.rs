@@ -78,6 +78,8 @@ pub struct Settings {
     pub widget_temp: bool,
     // Virtual desktop dots (only shown with 2+ desktops)
     pub show_desktops: bool,
+    // Launcher
+    pub search_files: bool,
 }
 
 impl Default for Settings {
@@ -132,6 +134,7 @@ impl Default for Settings {
             show_mic_button: false,
             widget_temp: true,
             show_desktops: true,
+            search_files: true,
         }
     }
 }

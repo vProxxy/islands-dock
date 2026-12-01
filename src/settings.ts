@@ -104,6 +104,7 @@ export type Settings = {
   showMicButton: boolean;
   widgetTemp: boolean;
   showDesktops: boolean;
+  searchFiles: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -156,6 +157,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showMicButton: false,
   widgetTemp: true,
   showDesktops: true,
+  searchFiles: true,
 };
 
 export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });
