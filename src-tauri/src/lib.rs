@@ -115,9 +115,12 @@ fn place(win: &WebviewWindow, logical_h: f64) {
     let _ = win.set_position(PhysicalPosition::new(r.left, r.bottom - h));
 }
 
-fn place_for_state(app: &tauri::AppHandle, win: &WebviewWindow) {
-    let open = *app.state::<DockState>().panel_open.lock().unwrap();
-    place(win, if open { PANEL_H } else { settings::current().dock_height() });
+/// The window is always tall enough for panels, open or not. Growing it when a panel opened and
+/// shrinking it when one closed (e.g. the hover previews closing as you click an app) made the
+/// whole dock flash for a frame, since WebView2 repaints a resized see-through window late.
+/// The empty part above the dock lets clicks through, so the extra height costs nothing.
+fn place_for_state(_app: &tauri::AppHandle, win: &WebviewWindow) {
+    place(win, PANEL_H);
 }
 
 fn reserve_px(win: &WebviewWindow, s: &Settings) -> i32 {

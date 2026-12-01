@@ -172,14 +172,6 @@ impl Settings {
         self
     }
 
-    /// Window height (logical px) when no panel is open: the bar, the gap under it, and headroom
-    /// above — enough for magnified icons to rise out of the dock without being cut off.
-    pub fn dock_height(&self) -> f64 {
-        let rise = self.icon_size * (self.magnify - 1.0) - (self.bar_height - self.icon_size) / 2.0 + 16.0;
-        let label = if self.show_labels { 34.0 } else { 0.0 }; // name bubble above a hovered icon
-        self.bar_height + self.bottom_gap + rise.max(24.0) + label
-    }
-
     /// Screen strip (logical px) reserved so maximised windows stop above the dock.
     /// An auto-hiding dock reserves (almost) nothing: windows go full height.
     pub fn reserve_height(&self) -> f64 {
