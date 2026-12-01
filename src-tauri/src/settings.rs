@@ -76,6 +76,8 @@ pub struct Settings {
     pub show_mic_button: bool,
     // Widgets added later
     pub widget_temp: bool,
+    // Virtual desktop dots (only shown with 2+ desktops)
+    pub show_desktops: bool,
 }
 
 impl Default for Settings {
@@ -129,6 +131,7 @@ impl Default for Settings {
             show_quick_toggles: true,
             show_mic_button: false,
             widget_temp: true,
+            show_desktops: true,
         }
     }
 }

@@ -145,7 +145,13 @@ export const api = {
     invoke<void>("open_files_with", { exe, target, aumid, paths }),
   quickState: () => invoke<QuickState>("quick_state"),
   bluetoothSetEnabled: (enabled: boolean) => invoke<void>("bluetooth_set_enabled", { enabled }),
+  dockKeyboard: (on: boolean, restore = false) => invoke<void>("dock_keyboard", { on, restore }),
+  virtualDesktops: () => invoke<Desktops>("virtual_desktops"),
+  switchDesktop: (index: number) => invoke<void>("switch_desktop", { index }),
 };
+
+/** Virtual desktops: how many, and which one you're on (null if Windows doesn't say). */
+export type Desktops = { count: number; current: number | null };
 
 /** A pin for a folder, named after it. */
 export function folderPin(path: string): Pin {

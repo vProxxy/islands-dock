@@ -7,6 +7,7 @@ import {
   api,
   windowsForPin,
   SYSTEM_LINKS,
+  type Desktops,
   type HitRect,
   type JumpItem,
   type NowPlaying,
@@ -153,7 +154,12 @@ type DockButtonProps = {
   dragging: boolean;
   dropTarget: boolean;
   open: boolean;
+  /** Just launched and waiting for its first window: the icon bounces. */
+  launching: boolean;
+  /** Highlighted by the keyboard (Win+T). */
+  kbFocus: boolean;
   onActivate: (e: DockEntry, el: HTMLElement) => void;
+  onLaunchNew: (e: DockEntry) => void;
   consumeDragClick: () => boolean;
   onHover: (e: DockEntry, el: HTMLElement) => void;
   onLeave: () => void;
@@ -172,7 +178,10 @@ function DockButton({
   dragging,
   dropTarget,
   open,
+  launching,
+  kbFocus,
   onActivate,
+  onLaunchNew,
   consumeDragClick,
   onHover,
   onLeave,
@@ -184,7 +193,7 @@ function DockButton({
 
   // Middle-click always starts a new copy, like the Windows taskbar.
   const onAuxClick = (ev: React.MouseEvent) => {
-    if (ev.button === 1 && e.launchTarget) api.launch(e.launchTarget);
+    if (ev.button === 1) onLaunchNew(e);
   };
 
   return (
@@ -195,7 +204,9 @@ function DockButton({
         (dragging ? " dragging" : "") +
         (dropTarget ? " drop-target" : "") +
         (e.folder ? " folder-stack" : "") +
-        (open ? " stack-open" : "")
+        (open ? " stack-open" : "") +
+        (launching ? " launching" : "") +
+        (kbFocus ? " kb-focus" : "")
       }
       title={showLabel ? undefined : e.name}
       aria-label={
@@ -327,12 +338,14 @@ function LauncherPanel({
   close,
   pinnedNames,
   onPin,
+  onLaunch,
 }: {
   icons: Record<string, string>;
   wantIcons: (t: string[]) => void;
   close: () => void;
   pinnedNames: Set<string>;
   onPin: (a: StartApp) => void;
+  onLaunch: (a: StartApp) => void;
 }) {
   const [apps, setApps] = useState<StartApp[]>([]);
   const [q, setQ] = useState("");
@@ -358,6 +371,7 @@ function LauncherPanel({
 
   const open = (a: StartApp) => {
     api.launch(a.target);
+    onLaunch(a);
     close();
   };
 
@@ -674,6 +688,12 @@ export default function App() {
     };
   }, [refreshWindows]);
 
+  // Virtual desktops (for the dots): checked every 2 seconds while the setting is on.
+  const [desktops, setDesktops] = useState<Desktops | null>(null);
+  useInterval(() => {
+    if (settings.showDesktops) api.virtualDesktops().then(setDesktops, () => setDesktops(null));
+  }, 2000);
+
   const trackKey = useRef("");
   useInterval(() => {
     api.nowPlaying().then((n) => {
@@ -753,6 +773,41 @@ export default function App() {
   const allEntriesRef = useLatest(allEntries);
   const menuKeyRef = useLatest(menuKey);
 
+  // ----- launch bounce: an app that's starting up bounces until its first window shows -----
+  const [bouncing, setBouncing] = useState<Record<string, number>>({});
+  const startBounce = useCallback((key: string) => {
+    const started = Date.now();
+    setBouncing((b) => ({ ...b, [key]: started }));
+    // Give up after 8 seconds (some apps never show a window, or show it under another name).
+    window.setTimeout(() => {
+      setBouncing((b) => {
+        if (b[key] !== started) return b;
+        const { [key]: _, ...rest } = b;
+        return rest;
+      });
+    }, 8000);
+  }, []);
+  // Stop as soon as the app has a window (or it's gone from the dock).
+  useEffect(() => {
+    setBouncing((b) => {
+      const done = Object.keys(b).filter((k) => {
+        const e = allEntries.find((x) => x.key === k);
+        return !e || e.windows.length > 0;
+      });
+      if (!done.length) return b;
+      const next = { ...b };
+      done.forEach((k) => delete next[k]);
+      return next;
+    });
+  }, [allEntries]);
+  /** Starts an app's launch bounce, if launching it now means starting it up. */
+  const bounceIfStarting = useCallback(
+    (e: DockEntry) => {
+      if (!e.folder && !e.windows.length && e.launchTarget) startBounce(e.key);
+    },
+    [startBounce],
+  );
+
   /** A click on a dock icon: folders open their stack, apps launch / switch / minimise. */
   const activate = useCallback(
     (e: DockEntry, el?: HTMLElement | null) => {
@@ -764,10 +819,102 @@ export default function App() {
         return;
       }
       if (panelRef.current === "previews" || panelRef.current === "stack") openPanel(null);
+      bounceIfStarting(e);
       activateApp(e);
     },
-    [openPanel, panelRef, menuKeyRef],
+    [openPanel, panelRef, menuKeyRef, bounceIfStarting],
   );
+
+  /** Middle-click / Win+Shift+number: always start a new copy. */
+  const launchNew = useCallback(
+    (e: DockEntry) => {
+      if (!e.launchTarget) return;
+      bounceIfStarting(e);
+      api.launch(e.launchTarget);
+    },
+    [bounceIfStarting],
+  );
+
+  /** Something opened from the launcher: if it's pinned and not running yet, bounce its icon. */
+  const onLauncherLaunch = useCallback(
+    (a: StartApp) => {
+      const name = a.name.toLowerCase();
+      const e = entriesRef.current.pinned.find((p) => p.launchTarget === a.target || p.name.toLowerCase() === name);
+      if (e) bounceIfStarting(e);
+    },
+    [entriesRef, bounceIfStarting],
+  );
+
+  // Win+Shift+1 … 9: a new copy of that pinned app.
+  useEffect(() => {
+    const un = listen<number>("pin-hotkey-new", (ev) => {
+      const e = entriesRef.current.pinned[ev.payload];
+      if (e) launchNew(e);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [entriesRef, launchNew]);
+
+  // ----- Win+T: keyboard on the dock. Arrows / Tab move, Enter opens, Esc leaves. -----
+  const [kbIndex, setKbIndex] = useState<number | null>(null);
+  const kbIndexRef = useLatest(kbIndex);
+  const leaveKeyboard = useCallback((restore: boolean) => {
+    setKbIndex(null);
+    (document.activeElement as HTMLElement | null)?.blur();
+    api.dockKeyboard(false, restore);
+  }, []);
+  useEffect(() => {
+    const un = listen("dock-keyboard", () => {
+      const n = allEntriesRef.current.length;
+      if (!n) return;
+      if (kbIndexRef.current === null) {
+        if (panelRef.current) openPanel(null);
+        setKbIndex(0);
+        api.dockKeyboard(true);
+      } else {
+        setKbIndex((kbIndexRef.current + 1) % n);
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [allEntriesRef, kbIndexRef, panelRef, openPanel]);
+  useEffect(() => {
+    if (kbIndex === null) return;
+    const onKey = (ev: KeyboardEvent) => {
+      const list = allEntriesRef.current;
+      const n = list.length;
+      const i = Math.min(kbIndexRef.current ?? 0, n - 1);
+      const move = (to: number) => setKbIndex(((to % n) + n) % n);
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown" || (ev.key === "Tab" && !ev.shiftKey)) move(i + 1);
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp" || (ev.key === "Tab" && ev.shiftKey)) move(i - 1);
+      else if (ev.key === "Home") move(0);
+      else if (ev.key === "End") move(n - 1);
+      else if (ev.key === "Escape") leaveKeyboard(true);
+      else if (ev.key === "Enter") {
+        const e = list[i];
+        leaveKeyboard(false);
+        if (e) activate(e);
+      } else return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    // Clicking into another app ends keyboard mode too.
+    const un = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+      if (!focused && kbIndexRef.current !== null) leaveKeyboard(false);
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      un.then((f) => f());
+    };
+  }, [kbIndex === null, allEntriesRef, kbIndexRef, leaveKeyboard, activate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kbKey = kbIndex === null ? null : allEntries[Math.min(kbIndex, allEntries.length - 1)]?.key ?? null;
+  // Keep the highlighted icon focused, so screen readers say its name too.
+  useEffect(() => {
+    if (kbKey) document.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(kbKey)}"]`)?.focus({ preventScroll: true });
+  }, [kbKey]);
 
   // Win+1 … Win+9: the same as clicking that pinned app. Rust catches the keys.
   useEffect(() => {
@@ -998,7 +1145,10 @@ export default function App() {
       dragging={dragKey === e.key}
       dropTarget={dropKey === e.key}
       open={panel === "stack" && menuKey === e.key}
+      launching={e.key in bouncing}
+      kbFocus={kbKey === e.key}
       onActivate={activate}
+      onLaunchNew={launchNew}
       consumeDragClick={consumeDragClick}
       onHover={onAppHover}
       onLeave={onAppLeave}
@@ -1080,8 +1230,33 @@ export default function App() {
     </div>
   );
 
+  const desktopDots = settings.showDesktops && desktops && desktops.count > 1 && (
+    <div className="desktops island" role="group" aria-label="Virtual desktops">
+      {Array.from({ length: desktops.count }, (_, i) => {
+        const on = i === desktops.current;
+        return (
+          <button
+            key={i}
+            className={"desk-dot" + (on ? " on" : "")}
+            aria-label={`Desktop ${i + 1}${on ? " (you're here)" : ""}`}
+            aria-pressed={on}
+            title={`Desktop ${i + 1}`}
+            onClick={() => {
+              if (on) return;
+              setDesktops({ ...desktops, current: i });
+              api.switchDesktop(i).catch((err) => api.logMessage(`switch desktop failed: ${err}`));
+            }}
+          >
+            <span />
+          </button>
+        );
+      })}
+    </div>
+  );
+
   const systemAndClock = (
     <>
+      {desktopDots}
       {widgetIsland}
       {settings.showSystem && (
         <div className="system island">
@@ -1185,6 +1360,7 @@ export default function App() {
         close={closePanel}
         pinnedNames={new Set(pins.map((p) => p.name.toLowerCase()))}
         onPin={pinFromLauncher}
+        onLaunch={onLauncherLaunch}
       />
     );
   } else if (panel === "music" && np) {
