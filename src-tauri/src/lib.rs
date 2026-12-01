@@ -1,14 +1,21 @@
 mod apps;
+mod filesearch;
 mod audio;
+mod desktops;
+mod backup;
 mod gamemode;
 mod games;
 mod icons;
+mod jumptasks;
 mod media;
+mod quick;
+mod recycle;
 mod settings;
 mod shellapps;
 mod stacks;
 mod system;
 mod taskbar;
+mod temps;
 mod tray;
 mod wifi;
 
@@ -175,6 +182,43 @@ fn set_panel_open(
     }
 }
 
+/// Set while Win+T has put the keyboard on the dock (keeps an auto-hidden dock up).
+static KEYBOARD_MODE: AtomicBool = AtomicBool::new(false);
+/// The window that had the keyboard before Win+T, so Esc can hand it back.
+static KEYBOARD_PREV_FG: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Win+T: lets the dock take the keyboard (`on`), or gives it back. The dock is normally a
+/// "no-activate" window, so it has to switch that off to receive arrow keys. `restore` hands
+/// the keyboard back to the window you were using (Esc); after Enter the app being opened takes it.
+#[tauri::command]
+fn dock_keyboard(window: WebviewWindow, on: bool, restore: Option<bool>) {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsWindow, SetForegroundWindow};
+    let own = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    if on {
+        let fg = unsafe { GetForegroundWindow() }.0 as isize;
+        if !KEYBOARD_MODE.swap(true, Ordering::Relaxed) && fg != own {
+            KEYBOARD_PREV_FG.store(fg, Ordering::Relaxed);
+        }
+        set_no_activate(&window, false);
+        // Tauri's set_focus uses the "tap Alt first" trick, so Windows lets a background app take focus.
+        let _ = window.set_focus();
+    } else {
+        if !KEYBOARD_MODE.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        set_no_activate(&window, true);
+        let prev = KEYBOARD_PREV_FG.swap(0, Ordering::Relaxed);
+        if restore.unwrap_or(false) && prev != 0 {
+            let h = HWND(prev as *mut _);
+            unsafe {
+                if IsWindow(Some(h)).as_bool() {
+                    let _ = SetForegroundWindow(h);
+                }
+            }
+        }
+    }
+}
+
 #[tauri::command]
 fn set_hit_rects(state: tauri::State<DockState>, rects: Vec<HitRect>) {
     *state.hit_rects.lock().unwrap() = rects;
@@ -284,7 +328,7 @@ fn click_through_loop(app: tauri::AppHandle) {
 
             // Auto-hide.
             let s = settings::current();
-            let want_hidden = if !s.auto_hide || panel_open {
+            let want_hidden = if !s.auto_hide || panel_open || KEYBOARD_MODE.load(Ordering::Relaxed) {
                 false
             } else if hidden {
                 let at_edge = p.y >= pos.y + size.height as i32 - 2 && p.x >= pos.x && p.x < pos.x + size.width as i32;
@@ -414,6 +458,22 @@ pub fn run() {
             games::list_games,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
+            quick::quick_state,
+            quick::bluetooth_set_enabled,
+            audio::set_default_output,
+            audio::set_mic_muted,
+            dock_keyboard,
+            desktops::virtual_desktops,
+            desktops::switch_desktop,
+            jumptasks::jump_tasks,
+            jumptasks::run_jump_task,
+            filesearch::search_files,
+            recycle::recycle_bin_state,
+            recycle::recycle_bin_icons,
+            recycle::empty_recycle_bin,
+            recycle::recycle_files,
+            backup::backup_settings,
+            backup::restore_settings_backup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

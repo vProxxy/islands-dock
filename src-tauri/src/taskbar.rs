@@ -23,7 +23,7 @@ use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, INFINI
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, RegisterHotKey, SendInput, UnregisterHotKey, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOD_NOREPEAT, MOD_WIN, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
     VK_SHIFT,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SHAppBarMessage, SetWindowSubclass, APPBARDATA};
@@ -163,9 +163,9 @@ unsafe extern "system" fn dock_subclass(
         return LRESULT(0);
     }
     if msg == WM_HOTKEY {
-        let id = wp.0 as i32;
-        if (HOTKEY_BASE..HOTKEY_BASE + 9).contains(&id) {
-            emit_pin_hotkey((id - HOTKEY_BASE) as u32);
+        let id = wp.0.wrapping_sub(HOTKEY_BASE as usize);
+        if let Some(&(_, _, action)) = HOTKEYS.get(id) {
+            emit_hotkey(action);
             return LRESULT(0);
         }
     }
@@ -214,29 +214,71 @@ pub fn install_window_hooks(dock: HWND, app: tauri::AppHandle) {
     }
 }
 
-// ---------- Win+1 … Win+9 open the pinned apps ----------
+// ---------- Taskbar shortcuts ----------
+//
+//   Win+1 … Win+9         open / switch to that pinned app
+//   Win+Shift+1 … 9       open a new copy of that pinned app
+//   Win+T                 move the keyboard onto the dock (arrows, Enter, Esc)
 //
 // Windows' own taskbar owns these keys even while it's hidden. We first try to register them
-// as normal hotkeys; if Explorer already holds them, a low-level keyboard hook catches
-// Win+digit before Explorer sees it (and lets every other key through untouched).
+// as normal hotkeys; if Explorer already holds them, a low-level keyboard hook catches them
+// before Explorer sees them (and lets every other key through untouched).
 
 const HOTKEY_BASE: i32 = 0x1D00;
-/// The "Win+1…9 open pinned apps" setting.
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum HotkeyAction {
+    /// Same as clicking pinned app N (0-based).
+    Pin(u32),
+    /// Open a new copy of pinned app N (like a middle-click).
+    PinNew(u32),
+    /// Win+T: keyboard focus on the dock.
+    DockKeyboard,
+}
+
+/// Every shortcut: (needs Shift, key, what it does). The index is the hotkey id offset.
+const HOTKEYS: [(bool, u8, HotkeyAction); 19] = {
+    let mut out = [(false, 0u8, HotkeyAction::DockKeyboard); 19];
+    let mut i = 0;
+    while i < 9 {
+        out[i] = (false, b'1' + i as u8, HotkeyAction::Pin(i as u32));
+        out[9 + i] = (true, b'1' + i as u8, HotkeyAction::PinNew(i as u32));
+        i += 1;
+    }
+    out[18] = (false, b'T', HotkeyAction::DockKeyboard);
+    out
+};
+
+/// Which shortcut (if any) a Win+key press is, given the other modifiers held. Ctrl and Alt
+/// combos are always left alone (Ctrl+Win+digit and friends belong to Windows / other apps).
+fn match_hotkey(vk: u32, shift: bool, ctrl_or_alt: bool) -> Option<HotkeyAction> {
+    if ctrl_or_alt {
+        return None;
+    }
+    HOTKEYS.iter().find(|(s, k, _)| *s == shift && *k as u32 == vk).map(|h| h.2)
+}
+
+/// The "Taskbar shortcuts" setting (Win+1…9 and friends).
 static PIN_HOTKEYS: AtomicBool = AtomicBool::new(false);
 static HOTKEYS_REGISTERED: AtomicBool = AtomicBool::new(false);
 static KEY_HOOK_STARTED: AtomicBool = AtomicBool::new(false);
-/// The digit key currently held down through the hook (so key repeat doesn't fire again).
-static HELD_DIGIT: AtomicU32 = AtomicU32::new(0);
+/// The key currently held down through the hook (so key repeat doesn't fire again, and its
+/// key-up gets swallowed too).
+static HELD_KEY: AtomicU32 = AtomicU32::new(0);
 /// The dock window, whether or not it's replacing the taskbar.
 static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
 
-fn emit_pin_hotkey(index: u32) {
+fn emit_hotkey(action: HotkeyAction) {
     if let Some(app) = APP.get() {
-        let _ = app.emit("pin-hotkey", index);
+        let _ = match action {
+            HotkeyAction::Pin(i) => app.emit("pin-hotkey", i),
+            HotkeyAction::PinNew(i) => app.emit("pin-hotkey-new", i),
+            HotkeyAction::DockKeyboard => app.emit("dock-keyboard", ()),
+        };
     }
 }
 
-/// Turns Win+1…9 on or off. Call on the main thread (hotkeys belong to the dock window's thread).
+/// Turns the shortcuts on or off. Call on the main thread (hotkeys belong to the dock window's thread).
 pub fn set_pin_hotkeys(on: bool) {
     PIN_HOTKEYS.store(on, Ordering::Relaxed);
     let h = MAIN_HWND.load(Ordering::Relaxed);
@@ -244,34 +286,31 @@ pub fn set_pin_hotkeys(on: bool) {
         return;
     }
     let hwnd = HWND(h as *mut _);
-    unsafe {
-        if !on {
-            if HOTKEYS_REGISTERED.swap(false, Ordering::Relaxed) {
-                for i in 0..9 {
-                    let _ = UnregisterHotKey(Some(hwnd), HOTKEY_BASE + i);
-                }
-            }
-            return; // a running hook just stops catching keys (it checks PIN_HOTKEYS)
+    let unregister_all = || {
+        for i in 0..HOTKEYS.len() {
+            let _ = unsafe { UnregisterHotKey(Some(hwnd), HOTKEY_BASE + i as i32) };
         }
-        if HOTKEYS_REGISTERED.load(Ordering::Relaxed) || KEY_HOOK_STARTED.load(Ordering::Relaxed) {
-            return;
+    };
+    if !on {
+        if HOTKEYS_REGISTERED.swap(false, Ordering::Relaxed) {
+            unregister_all();
         }
-        let mut ok = 0;
-        for i in 0..9 {
-            if RegisterHotKey(Some(hwnd), HOTKEY_BASE + i, MOD_WIN | MOD_NOREPEAT, b'1' as u32 + i as u32).is_ok() {
-                ok += 1;
-            }
-        }
-        if ok == 9 {
-            HOTKEYS_REGISTERED.store(true, Ordering::Relaxed);
-            crate::log("pin hotkeys: registered Win+1..9");
-            return;
-        }
-        for i in 0..9 {
-            let _ = UnregisterHotKey(Some(hwnd), HOTKEY_BASE + i);
-        }
+        return; // a running hook just stops catching keys (it checks PIN_HOTKEYS)
     }
-    crate::log("pin hotkeys: Windows holds Win+1..9, using a keyboard hook");
+    if HOTKEYS_REGISTERED.load(Ordering::Relaxed) || KEY_HOOK_STARTED.load(Ordering::Relaxed) {
+        return;
+    }
+    let all_ok = HOTKEYS.iter().enumerate().all(|(i, &(shift, k, _))| {
+        let mods = if shift { MOD_WIN | MOD_SHIFT | MOD_NOREPEAT } else { MOD_WIN | MOD_NOREPEAT };
+        unsafe { RegisterHotKey(Some(hwnd), HOTKEY_BASE + i as i32, mods, k as u32).is_ok() }
+    });
+    if all_ok {
+        HOTKEYS_REGISTERED.store(true, Ordering::Relaxed);
+        crate::log("pin hotkeys: registered Win+1..9, Win+Shift+1..9, Win+T");
+        return;
+    }
+    unregister_all();
+    crate::log("pin hotkeys: Windows holds the taskbar shortcuts, using a keyboard hook");
     start_key_hook();
 }
 
@@ -284,30 +323,58 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
         let kb = &*(lp.0 as *const KBDLLHOOKSTRUCT);
         let vk = kb.vkCode;
         // Key presses sent by other programs (macro tools) count too. The blank key we send
-        // below isn't a digit, so it can't loop back in here.
-        if (b'1' as u32..=b'9' as u32).contains(&vk) {
-            let msg = wp.0 as u32;
-            let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
-            let win = key_down(VK_LWIN) || key_down(VK_RWIN);
-            let other_mods = key_down(VK_SHIFT) || key_down(VK_CONTROL) || key_down(VK_MENU);
-            if down && win && !other_mods {
-                if HELD_DIGIT.swap(vk, Ordering::Relaxed) != vk {
-                    emit_pin_hotkey(vk - b'1' as u32);
-                    // Releasing Win after a swallowed key would open the Start menu, because
-                    // Windows thinks Win was pressed on its own. A harmless unassigned key stops that.
-                    let blank = VIRTUAL_KEY(0xE8);
-                    let inputs = [key(blank, false), key(blank, true)];
-                    SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+        // below isn't one of our keys, so it can't loop back in here.
+        let msg = wp.0 as u32;
+        let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+        if down {
+            if key_down(VK_LWIN) || key_down(VK_RWIN) {
+                let ctrl_or_alt = key_down(VK_CONTROL) || key_down(VK_MENU);
+                if let Some(action) = match_hotkey(vk, key_down(VK_SHIFT), ctrl_or_alt) {
+                    if HELD_KEY.swap(vk, Ordering::Relaxed) != vk {
+                        emit_hotkey(action);
+                        // Releasing Win after a swallowed key would open the Start menu, because
+                        // Windows thinks Win was pressed on its own. A harmless unassigned key stops that.
+                        let blank = VIRTUAL_KEY(0xE8);
+                        let inputs = [key(blank, false), key(blank, true)];
+                        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+                    }
+                    return LRESULT(1);
                 }
-                return LRESULT(1);
             }
-            if !down && HELD_DIGIT.load(Ordering::Relaxed) == vk {
-                HELD_DIGIT.store(0, Ordering::Relaxed);
-                return LRESULT(1); // the matching key-up of a swallowed press
-            }
+        } else if vk != 0 && HELD_KEY.load(Ordering::Relaxed) == vk {
+            HELD_KEY.store(0, Ordering::Relaxed);
+            return LRESULT(1); // the matching key-up of a swallowed press
         }
     }
     CallNextHookEx(None, code, wp, lp)
+}
+
+#[cfg(test)]
+mod hotkey_tests {
+    use super::*;
+
+    #[test]
+    fn matches_the_right_shortcuts() {
+        assert_eq!(match_hotkey(b'1' as u32, false, false), Some(HotkeyAction::Pin(0)));
+        assert_eq!(match_hotkey(b'9' as u32, false, false), Some(HotkeyAction::Pin(8)));
+        assert_eq!(match_hotkey(b'3' as u32, true, false), Some(HotkeyAction::PinNew(2)));
+        assert_eq!(match_hotkey(b'T' as u32, false, false), Some(HotkeyAction::DockKeyboard));
+        // Left alone: Win+Shift+T, Win+0, Ctrl/Alt combos, other letters.
+        assert_eq!(match_hotkey(b'T' as u32, true, false), None);
+        assert_eq!(match_hotkey(b'0' as u32, false, false), None);
+        assert_eq!(match_hotkey(b'1' as u32, false, true), None);
+        assert_eq!(match_hotkey(b'1' as u32, true, true), None);
+        assert_eq!(match_hotkey(b'D' as u32, false, false), None);
+    }
+
+    #[test]
+    fn shortcuts_are_unique() {
+        for (i, a) in HOTKEYS.iter().enumerate() {
+            for b in &HOTKEYS[i + 1..] {
+                assert!(!(a.0 == b.0 && a.1 == b.1), "duplicate shortcut");
+            }
+        }
+    }
 }
 
 /// Low-level keyboard hooks run on the thread that set them, which needs a message loop.
@@ -435,7 +502,7 @@ fn keep_dock_at_bottom(screen_h: i32) {
     }
 }
 
-fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
+pub(crate) fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {

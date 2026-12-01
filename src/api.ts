@@ -1,5 +1,6 @@
 // Typed wrappers around the Rust commands in src-tauri/src.
 import { invoke } from "@tauri-apps/api/core";
+import type { Settings } from "./settings";
 
 export type Pin = {
   name: string;
@@ -36,6 +37,17 @@ export type NowPlaying = {
 
 export type StartApp = { name: string; target: string; aumid?: string | null };
 export type JumpItem = { name: string; path: string };
+/** An app's jump-list task (or an entry in one of the app's own categories, when category is set). */
+export type JumpTask = {
+  name: string;
+  target: string;
+  args: string;
+  icon: string | null;
+  category: string | null;
+  file: string;
+  index: number;
+};
+export type FileHit = { name: string; path: string; isDir: boolean };
 export type Game = {
   id: string;
   name: string;
@@ -51,12 +63,23 @@ export type GpuStats = { name: string; temp: number; load: number; memUsed: numb
 export type PowerAction = "lock" | "sleep" | "restart" | "shutdown" | "signout";
 
 export type KeyboardState = { current: number; layouts: { id: number; tag: string }[] };
-export type AudioState = { volume: number; muted: boolean; apps: { exe: string; volume: number; muted: boolean }[] };
+export type AudioOutput = { id: string; name: string; isDefault: boolean };
+export type AudioState = {
+  volume: number;
+  muted: boolean;
+  apps: { exe: string; volume: number; muted: boolean }[];
+  outputs: AudioOutput[];
+  mic: { name: string; muted: boolean } | null;
+};
 export type SystemStats = {
   cpu: number;
   ramUsed: number;
   ramTotal: number;
   drives: { root: string; total: number; free: number }[];
+  /** °C, null when this PC has no readable CPU sensor. */
+  cpuTemp: number | null;
+  /** °C, null without an NVIDIA card. */
+  gpuTemp: number | null;
 };
 export type DownloadItem = { name: string; path: string; modified: number; isDir: boolean; size: number };
 export type ThumbSlot = { hwnd: number; x: number; y: number; w: number; h: number };
@@ -69,6 +92,7 @@ export type WifiState = {
   networks: WifiNetwork[];
   problem: string | null;
 };
+export type QuickState = { bluetooth: boolean | null; nightLight: boolean | null; dnd: boolean | null };
 export type TrayItem = { id: string; tip: string; icon: string; exe: string; hidden: boolean };
 
 export type HitRect = { x: number; y: number; w: number; h: number };
@@ -96,7 +120,7 @@ export const api = {
   appName: (exe: string) => invoke<string>("app_name", { exe }),
   keyboardState: () => invoke<KeyboardState>("keyboard_state"),
   setKeyboardLayout: (id: number) => invoke<void>("set_keyboard_layout", { id }),
-  systemStats: () => invoke<SystemStats>("system_stats"),
+  systemStats: (temps = false) => invoke<SystemStats>("system_stats", { temps }),
   downloadsFolder: () => invoke<string | null>("downloads_folder"),
   listDownloads: (limit = 16) => invoke<DownloadItem[]>("list_downloads", { limit }),
   getNote: () => invoke<string>("get_note"),
@@ -106,6 +130,8 @@ export const api = {
   pinFromApp: (name: string, aumid: string) => invoke<Pin>("pin_from_app", { name, aumid }),
   jumpList: (aumid?: string, exe?: string) => invoke<JumpItem[]>("jump_list", { aumid, exe }),
   openWith: (exe: string | undefined, path: string) => invoke<void>("open_with", { exe, path }),
+  jumpTasks: (aumid?: string, exe?: string) => invoke<JumpTask[]>("jump_tasks", { aumid, exe }),
+  runJumpTask: (t: JumpTask) => invoke<void>("run_jump_task", { file: t.file, index: t.index, name: t.name }),
   power: (action: PowerAction) => invoke<void>("power", { action }),
   logMessage: (message: string) => invoke<void>("log_message", { message }),
   listGames: () => invoke<Game[]>("list_games"),
@@ -121,6 +147,8 @@ export const api = {
   audioState: () => invoke<AudioState | null>("audio_state"),
   setVolume: (volume?: number, muted?: boolean) => invoke<void>("set_volume", { volume, muted }),
   setAppVolume: (exe: string, volume?: number, muted?: boolean) => invoke<void>("set_app_volume", { exe, volume, muted }),
+  setDefaultOutput: (id: string) => invoke<void>("set_default_output", { id }),
+  setMicMuted: (muted: boolean) => invoke<void>("set_mic_muted", { muted }),
   quitDock: () => invoke<void>("quit_dock"),
   listFolder: (path: string, limit = 15) => invoke<DownloadItem[]>("list_folder", { path, limit }),
   knownFolder: (name: "downloads" | "documents" | "desktop" | "pictures" | "music" | "videos") =>
@@ -129,7 +157,52 @@ export const api = {
   toggleDesktop: () => invoke<void>("toggle_desktop"),
   openFilesWith: (exe: string | undefined, target: string | undefined, aumid: string | undefined, paths: string[]) =>
     invoke<void>("open_files_with", { exe, target, aumid, paths }),
+
+  quickState: () => invoke<QuickState>("quick_state"),
+  bluetoothSetEnabled: (enabled: boolean) => invoke<void>("bluetooth_set_enabled", { enabled }),
+  dockKeyboard: (on: boolean, restore = false) => invoke<void>("dock_keyboard", { on, restore }),
+  virtualDesktops: () => invoke<Desktops>("virtual_desktops"),
+  switchDesktop: (index: number) => invoke<void>("switch_desktop", { index }),
+  /** Files and folders from the Windows Search index. An empty query just warms the connection up. */
+  searchFiles: (query: string, limit?: number) => invoke<FileHit[]>("search_files", { query, limit }),
+  recycleBinState: () => invoke<RecycleBinState | null>("recycle_bin_state"),
+  recycleBinIcons: (size = 96) => invoke<{ empty: string | null; full: string | null }>("recycle_bin_icons", { size }),
+  /** Shows Windows' "Are you sure?" first. True if it was emptied. */
+  emptyRecycleBin: () => invoke<boolean>("empty_recycle_bin"),
+  /** Moves files to the Recycle Bin, like pressing Delete in File Explorer. */
+  recycleFiles: (paths: string[]) => invoke<void>("recycle_files", { paths }),
+  /** Where the backup was saved, or null if the Save dialog was cancelled. */
+  backupSettings: () => invoke<string | null>("backup_settings"),
+  /** Null if the Open dialog was cancelled; throws a friendly message if the file isn't a backup. */
+  restoreSettingsBackup: () => invoke<{ settings: Settings; pins: number } | null>("restore_settings_backup"),
 };
+
+export type RecycleBinState = { items: number; bytes: number };
+
+/** How long to wait before asking again for icons Windows didn't have ready (ms). */
+const ICON_RETRY_DELAYS = [1500, 5000, 15000];
+
+/**
+ * Fetches icons and hands over whatever came back. Windows sometimes isn't ready to give an
+ * icon (just after sign-in, or when lots are asked for at once), so missing ones are asked
+ * for again a few times, a little later each time.
+ */
+export function loadIcons(targets: string[], size: number, onGot: (got: Record<string, string>) => void, attempt = 0) {
+  if (!targets.length) return;
+  api
+    .getIcons(targets, size)
+    .catch(() => ({}) as Record<string, string>)
+    .then((got) => {
+      if (Object.keys(got).length) onGot(got);
+      const missing = targets.filter((t) => !got[t]);
+      if (missing.length && attempt < ICON_RETRY_DELAYS.length) {
+        window.setTimeout(() => loadIcons(missing, size, onGot, attempt + 1), ICON_RETRY_DELAYS[attempt]);
+      }
+    });
+}
+
+/** Virtual desktops: how many, and which one you're on (null if Windows doesn't say). */
+export type Desktops = { count: number; current: number | null };
 
 /** A pin for a folder, named after it. */
 export function folderPin(path: string): Pin {
@@ -160,4 +233,7 @@ export const SYSTEM_LINKS = {
   wifiSettings: "ms-settings:network-wifi",
   locationSettings: "ms-settings:privacy-location",
   notifications: "ms-actioncenter:",
+  bluetoothSettings: "ms-settings:bluetooth",
+  nightLightSettings: "ms-settings:nightlight",
+  notificationSettings: "ms-settings:notifications",
 };

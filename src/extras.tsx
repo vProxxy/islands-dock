@@ -17,13 +17,14 @@ import {
 import { Icon } from "./icons";
 import type { Settings } from "./settings";
 
-export type WidgetId = "weather" | "cpu" | "ram" | "storage" | "date" | "note" | "downloads";
+export type WidgetId = "weather" | "cpu" | "ram" | "temp" | "storage" | "date" | "note" | "downloads";
 
 export function enabledWidgets(s: Settings): WidgetId[] {
   const all: [WidgetId, boolean][] = [
     ["weather", s.widgetWeather],
     ["cpu", s.widgetCpu],
     ["ram", s.widgetRam],
+    ["temp", s.widgetTemp],
     ["storage", s.widgetStorage],
     ["date", s.widgetDate],
     ["note", s.widgetNote],
@@ -122,12 +123,12 @@ export function useWeather(s: Settings) {
 
 // ---------- CPU / RAM / storage ----------
 
-export function useStats(enabled: boolean) {
+export function useStats(enabled: boolean, temps = false) {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [history, setHistory] = useState<number[]>([]);
   useInterval(
     () =>
-      api.systemStats().then((s) => {
+      api.systemStats(temps).then((s) => {
         setStats(s);
         setHistory((h) => [...h.slice(-59), s.cpu]);
       }),
@@ -137,10 +138,25 @@ export function useStats(enabled: boolean) {
   return { stats, history };
 }
 
-function Ring({ pct, label }: { pct: number; label: string }) {
+/** Temperatures: the ring is full at 95 °C and turns the warning colour above 80 °C. */
+const TEMP_FULL = 95;
+const TEMP_HOT = 80;
+
+/** °C (as the PC reports it) shown in the unit picked in settings, e.g. "62°". */
+export function fmtTemp(c: number, unit: Settings["tempUnit"]) {
+  return `${Math.round(unit === "f" ? (c * 9) / 5 + 32 : c)}°`;
+}
+
+/** The hotter of the CPU and GPU, or null when neither can be read. */
+function hottest(stats: SystemStats | null) {
+  const t = [stats?.cpuTemp, stats?.gpuTemp].filter((x): x is number => typeof x === "number");
+  return t.length ? Math.max(...t) : null;
+}
+
+function Ring({ pct, label, hot = false }: { pct: number; label: string; hot?: boolean }) {
   const p = Math.max(0, Math.min(100, pct));
   return (
-    <span className="ring" style={{ ["--p" as string]: `${p}%` }} aria-hidden="true">
+    <span className={"ring" + (hot ? " hot" : "")} style={{ ["--p" as string]: `${p}%` }} aria-hidden="true">
       <span className="ring-inner">{label}</span>
     </span>
   );
@@ -194,6 +210,25 @@ export function WidgetItem({
         <button className="widget" onClick={open} aria-label={`RAM ${Math.round(pct)}%`}>
           <Ring pct={pct} label={`${Math.round(pct)}`} />
           <span className="widget-small">RAM</span>
+        </button>
+      );
+    }
+    case "temp": {
+      const t = hottest(stats);
+      const label = t === null ? "–" : fmtTemp(t, s.tempUnit);
+      return (
+        <button
+          className="widget"
+          onClick={open}
+          aria-label={t === null ? "Temperature" : `Temperature ${label}`}
+        >
+          <Ring
+            pct={t === null ? 0 : (t / TEMP_FULL) * 100}
+            // Three-digit °F readings drop the ° so they fit inside the ring.
+            label={label.length > 3 ? label.slice(0, -1) : label}
+            hot={t !== null && t > TEMP_HOT}
+          />
+          <span className="widget-small">TEMP</span>
         </button>
       );
     }
@@ -284,15 +319,35 @@ function Spark({ values }: { values: number[] }) {
   );
 }
 
-function Bar({ pct }: { pct: number }) {
+function Bar({ pct, hot = false }: { pct: number; hot?: boolean }) {
   return (
     <div className="bar-track">
-      <div className="bar-fill" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+      <div className={"bar-fill" + (hot ? " hot" : "")} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
     </div>
   );
 }
 
-export function SystemPanel({ stats, history }: { stats: SystemStats | null; history: number[] }) {
+function TempRow({ label, c, unit }: { label: string; c: number; unit: Settings["tempUnit"] }) {
+  return (
+    <div className="stat-block">
+      <div className="stat-row">
+        <span className="strong">{label}</span>
+        <span className={c > TEMP_HOT ? "temp-hot" : undefined}>{fmtTemp(c, unit)}</span>
+      </div>
+      <Bar pct={(c / TEMP_FULL) * 100} hot={c > TEMP_HOT} />
+    </div>
+  );
+}
+
+export function SystemPanel({
+  stats,
+  history,
+  tempUnit = "c",
+}: {
+  stats: SystemStats | null;
+  history: number[];
+  tempUnit?: Settings["tempUnit"];
+}) {
   if (!stats) return <div className="widget-panel-body muted">Reading…</div>;
   const ramPct = (stats.ramUsed / stats.ramTotal) * 100;
   return (
@@ -309,6 +364,12 @@ export function SystemPanel({ stats, history }: { stats: SystemStats | null; his
         </span>
       </div>
       <Bar pct={ramPct} />
+      {stats.cpuTemp !== null && stats.cpuTemp !== undefined && (
+        <TempRow label="CPU temperature" c={stats.cpuTemp} unit={tempUnit} />
+      )}
+      {stats.gpuTemp !== null && stats.gpuTemp !== undefined && (
+        <TempRow label="GPU temperature" c={stats.gpuTemp} unit={tempUnit} />
+      )}
       {stats.drives.map((d) => (
         <div key={d.root} className="stat-block">
           <div className="stat-row">
@@ -755,6 +816,8 @@ export function SoundPanel({
   wantIcons: (t: string[]) => void;
 }) {
   const [names, setNames] = useState<Record<string, string>>({});
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const apps = useMemo(() => audio?.apps ?? [], [audio]);
   useEffect(() => {
     wantIcons(apps.map((a) => a.exe));
@@ -767,6 +830,24 @@ export function SoundPanel({
   const setMaster = (v: number) => {
     setAudio({ ...audio, volume: v });
     api.setVolume(v);
+  };
+  const outputs = audio.outputs ?? [];
+  const mic = audio.mic;
+  const pickOutput = (id: string) => {
+    setError(null);
+    setSwitching(id);
+    api
+      .setDefaultOutput(id)
+      .catch(() => setError("Couldn't switch to that device."))
+      .finally(() => {
+        setSwitching(null);
+        refresh();
+      });
+  };
+  const toggleMic = () => {
+    if (!mic) return;
+    setAudio({ ...audio, mic: { ...mic, muted: !mic.muted } });
+    api.setMicMuted(!mic.muted).finally(refresh);
   };
   return (
     <div className="widget-panel-body">
@@ -791,6 +872,51 @@ export function SoundPanel({
           onChange={(e) => setMaster(Number(e.target.value) / 100)}
         />
       </div>
+      {outputs.length > 1 && (
+        <>
+          <span className="muted small">Play sound through</span>
+          <div className="wifi-list device-list">
+            {outputs.map((d) => (
+              <div key={d.id} className={"wifi-row" + (d.isDefault ? " connected" : "")}>
+                <button
+                  className="wifi-net"
+                  aria-pressed={d.isDefault}
+                  disabled={d.isDefault || switching !== null}
+                  onClick={() => pickOutput(d.id)}
+                >
+                  <Icon name="volume" />
+                  <span className="wifi-name">
+                    <span>{d.name}</span>
+                    {(d.isDefault || switching === d.id) && (
+                      <span className="muted small">{switching === d.id ? "Switching…" : "In use"}</span>
+                    )}
+                  </span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {error && <span className="wifi-error small">{error}</span>}
+      {mic && (
+        <div className="vol-row master">
+          <button
+            className={"round-icon" + (mic.muted ? " mic-muted" : "")}
+            aria-label={mic.muted ? "Unmute microphone" : "Mute microphone"}
+            aria-pressed={mic.muted}
+            onClick={toggleMic}
+          >
+            <Icon name={mic.muted ? "mic-off" : "mic"} />
+          </button>
+          <span className="wifi-name">
+            <span>{mic.name}</span>
+            <span className="muted small">{mic.muted ? "Microphone muted" : "Microphone on"}</span>
+          </span>
+          <button className="pill-btn" onClick={toggleMic}>
+            {mic.muted ? "Unmute" : "Mute"}
+          </button>
+        </div>
+      )}
       {apps.length > 0 && <span className="muted small">Apps</span>}
       {apps.map((a) => (
         <div key={a.exe} className="vol-row">

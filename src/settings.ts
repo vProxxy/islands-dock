@@ -100,6 +100,12 @@ export type Settings = {
   clock24h: boolean;
   clockShowDate: boolean;
   clockSeconds: boolean;
+  showQuickToggles: boolean;
+  showMicButton: boolean;
+  widgetTemp: boolean;
+  showDesktops: boolean;
+  searchFiles: boolean;
+  showRecycleBin: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -148,6 +154,12 @@ export const DEFAULT_SETTINGS: Settings = {
   clock24h: false,
   clockShowDate: true,
   clockSeconds: false,
+  showQuickToggles: true,
+  showMicButton: false,
+  widgetTemp: true,
+  showDesktops: true,
+  searchFiles: true,
+  showRecycleBin: true,
 };
 
 export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });

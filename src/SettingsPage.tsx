@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { checkNow } from "./updates";
-import { api, folderPin, type Pin, type StartApp } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { api, folderPin, loadIcons, type Pin, type StartApp } from "./api";
 import { AppIcon } from "./App";
 import { Icon } from "./icons";
 import { applySettings, DEFAULT_SETTINGS, saveSettings, THEMES, type Settings } from "./settings";
@@ -108,6 +109,50 @@ function WeatherPlace({ s, update }: { s: Settings; update: (p: Partial<Settings
   );
 }
 
+/** "Back up settings…" / "Restore from backup…" with the result next to them. */
+function BackupRow({ onRestored }: { onRestored: (s: Settings) => void }) {
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async (job: () => Promise<string | null>) => {
+    setBusy(true);
+    setStatus("");
+    try {
+      const msg = await job();
+      if (msg) setStatus(msg);
+    } catch (e) {
+      setStatus(typeof e === "string" ? e : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const backup = () =>
+    run(async () => {
+      const path = await api.backupSettings();
+      return path ? `Saved to ${path.split("\\").pop()}` : null;
+    });
+  const restore = () =>
+    run(async () => {
+      const r = await api.restoreSettingsBackup();
+      if (!r) return null;
+      onRestored({ ...DEFAULT_SETTINGS, ...r.settings });
+      return `Restored your settings and ${r.pins} pinned item${r.pins === 1 ? "" : "s"}`;
+    });
+  return (
+    // The result replaces the description, so the buttons never get squeezed.
+    <Row label="Backup" hint={status || "Save your settings and pinned apps to a file, or bring them back from one."}>
+      <span className="sr-only" role="status">
+        {status}
+      </span>
+      <button className="s-btn" disabled={busy} onClick={backup}>
+        Back up settings…
+      </button>
+      <button className="s-btn" disabled={busy} onClick={restore}>
+        Restore from backup…
+      </button>
+    </Row>
+  );
+}
+
 // ---------- controls ----------
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -202,13 +247,26 @@ function PinsEditor() {
   const [startApps, setStartApps] = useState<StartApp[]>([]);
   const [q, setQ] = useState("");
 
+  // Ask for each icon once (loadIcons retries the ones Windows wasn't ready with).
+  const requested = useRef(new Set<string>());
+  const want = (targets: string[]) => {
+    const fresh = targets.filter((t) => !requested.current.has(t));
+    fresh.forEach((t) => requested.current.add(t));
+    loadIcons(fresh, 64, (got) => setIcons((o) => ({ ...o, ...got })));
+  };
+
   useEffect(() => {
-    api.getPins().then(setPins);
+    const load = () => api.getPins().then(setPins);
+    load();
+    // e.g. after restoring a backup
+    const un = listen("pins-changed", load);
+    return () => {
+      un.then((f) => f());
+    };
   }, []);
   useEffect(() => {
-    const need = pins.map((p) => p.target).filter((t): t is string => !!t && !icons[t]);
-    if (need.length) api.getIcons(need, 64).then((got) => setIcons((o) => ({ ...o, ...got })));
-  }, [pins, icons]);
+    want(pins.map((p) => p.target).filter((t): t is string => !!t));
+  }, [pins]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const commit = (next: Pin[]) => {
     setPins(next);
@@ -232,9 +290,8 @@ function PinsEditor() {
     return startApps.filter((a) => !pinned.has(a.name.toLowerCase()) && (!t || a.name.toLowerCase().includes(t))).slice(0, 40);
   }, [startApps, q, pins]);
   useEffect(() => {
-    const need = candidates.map((a) => a.target).filter((t) => !icons[t]);
-    if (adding && need.length) api.getIcons(need, 64).then((got) => setIcons((o) => ({ ...o, ...got })));
-  }, [adding, candidates, icons]);
+    if (adding) want(candidates.map((a) => a.target));
+  }, [adding, candidates]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async (a: StartApp) => {
     const pin = await api.pinFromShortcut(a.target);
@@ -456,10 +513,22 @@ export default function SettingsPage() {
             <Toggle label="Now playing" checked={s.showNowPlaying} onChange={(showNowPlaying) => update({ showNowPlaying })} />
             <Toggle label="System icons" hint="Tray, Wi-Fi, volume and notifications." checked={s.showSystem} onChange={(showSystem) => update({ showSystem })} />
             <Toggle
+              label="Microphone button"
+              hint="A small mic button next to the volume. Click it to mute or unmute your microphone; it turns solid when muted."
+              checked={s.showMicButton}
+              onChange={(showMicButton) => update({ showMicButton })}
+            />
+            <Toggle
               label="Keyboard layout"
               hint="Shows ENG / US or AU. Click it on the dock to switch."
               checked={s.showLanguage}
               onChange={(showLanguage) => update({ showLanguage })}
+            />
+            <Toggle
+              label="Quick settings button"
+              hint="Switch Bluetooth on or off, and see whether Night light and Do not disturb are on."
+              checked={s.showQuickToggles}
+              onChange={(showQuickToggles) => update({ showQuickToggles })}
             />
             <Toggle
               label="Tray icons in the dock"
@@ -473,6 +542,18 @@ export default function SettingsPage() {
               hint="A slim strip at the far right of the dock. Click it to minimise everything; click again to bring it all back."
               checked={s.showDesktopButton}
               onChange={(showDesktopButton) => update({ showDesktopButton })}
+            />
+            <Toggle
+              label="Virtual desktop dots"
+              hint="When you have more than one desktop (Task View), dots show which one you're on. Click a dot to jump to that desktop."
+              checked={s.showDesktops}
+              onChange={(showDesktops) => update({ showDesktops })}
+            />
+            <Toggle
+              label="Recycle Bin"
+              hint="At the end of your apps. Drop files on it to delete them; right-click to empty it."
+              checked={s.showRecycleBin}
+              onChange={(showRecycleBin) => update({ showRecycleBin })}
             />
           </div>
         </section>
@@ -494,8 +575,8 @@ export default function SettingsPage() {
               onChange={(showBadges) => update({ showBadges })}
             />
             <Toggle
-              label="Win+1 to Win+9 open pinned apps"
-              hint="Like the Windows taskbar: Win+1 is your first pinned app, Win+2 the second, and so on."
+              label="Taskbar shortcuts (Win+1 to Win+9, Win+T)"
+              hint="Like the Windows taskbar: Win+1 is your first pinned app, Win+2 the second, and so on. Add Shift (Win+Shift+1) to open a new copy. Win+T moves the keyboard onto the dock: arrows to move, Enter to open, Esc to leave."
               checked={s.pinHotkeys}
               onChange={(pinHotkeys) => update({ pinHotkeys })}
             />
@@ -532,6 +613,7 @@ export default function SettingsPage() {
             )}
             <Toggle label="CPU" checked={s.widgetCpu} onChange={(widgetCpu) => update({ widgetCpu })} />
             <Toggle label="Memory (RAM)" checked={s.widgetRam} onChange={(widgetRam) => update({ widgetRam })} />
+            <Toggle label="Temperature" hint="How hot your processor and graphics card are." checked={s.widgetTemp} onChange={(widgetTemp) => update({ widgetTemp })} />
             <Toggle label="Storage" hint="How full your C: drive is." checked={s.widgetStorage} onChange={(widgetStorage) => update({ widgetStorage })} />
             <Toggle label="Date" hint="Opens a calendar." checked={s.widgetDate} onChange={(widgetDate) => update({ widgetDate })} />
             <Toggle label="Sticky note" checked={s.widgetNote} onChange={(widgetNote) => update({ widgetNote })} />
@@ -626,6 +708,18 @@ export default function SettingsPage() {
               hint={s.replaceTaskbar ? undefined : "Only works while the dock replaces the taskbar."}
               checked={s.hideInFullscreen}
               onChange={(hideInFullscreen) => update({ hideInFullscreen })}
+            />
+            <Toggle
+              label="Find files in the launcher"
+              hint="When you type in the launcher, also show matching files and folders from your user folder, like Start-menu search."
+              checked={s.searchFiles}
+              onChange={(searchFiles) => update({ searchFiles })}
+            />
+            <BackupRow
+              onRestored={(next) => {
+                window.clearTimeout(timer.current); // don't let a pending change overwrite the restore
+                setS(next);
+              }}
             />
             <div className="s-actions">
               <button

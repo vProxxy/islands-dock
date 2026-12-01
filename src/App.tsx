@@ -1,23 +1,30 @@
-﻿import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useSettings, type Settings } from "./settings";
 import {
   api,
+  loadIcons,
   windowsForPin,
   SYSTEM_LINKS,
+  type Desktops,
   type HitRect,
+  type FileHit,
   type JumpItem,
+  type JumpTask,
   type NowPlaying,
   type Pin,
   type PowerAction,
+  type RecycleBinState,
   type StartApp,
   type WinInfo,
 } from "./api";
 import { installUpdate, useUpdate } from "./updates";
 import { GamesPanel } from "./gaming";
+import { QuickPanel } from "./quick";
 import { Icon } from "./icons";
+import { matchSettings, type SettingsPage } from "./launcherSearch";
 import {
   CalendarPanel,
   DownloadsPanel,
@@ -54,6 +61,8 @@ type Panel =
   | "update"
   | "games"
   | "stack"
+  | "quick"
+  | "recyclemenu"
   | `widget:${WidgetId}`;
 
 const DISMISSED_UPDATE_KEY = "islands-dismissed-update";
@@ -76,7 +85,7 @@ function useClock() {
   return now;
 }
 
-/** Icons are fetched once per target and kept for the session. */
+/** Icons are fetched once per target (retried a few times if Windows wasn't ready) and kept for the session. */
 function useIconCache() {
   const [icons, setIcons] = useState<Record<string, string>>({});
   const requested = useRef(new Set<string>());
@@ -84,9 +93,79 @@ function useIconCache() {
     const fresh = targets.filter((t): t is string => !!t && !requested.current.has(t));
     if (!fresh.length) return;
     fresh.forEach((t) => requested.current.add(t));
-    api.getIcons(fresh).then((got) => setIcons((old) => ({ ...old, ...got })));
+    loadIcons(fresh, 96, (got) => setIcons((old) => ({ ...old, ...got })));
   }, []);
   return { icons, want };
+}
+
+const RECYCLE_KEY = "recycle-bin";
+
+/** The Recycle Bin's state (checked every few seconds) and Windows' empty / full pictures of it. */
+function useRecycleBin(enabled: boolean) {
+  const [state, setState] = useState<RecycleBinState | null>(null);
+  const [icons, setIcons] = useState<{ empty: string | null; full: string | null }>({ empty: null, full: null });
+  const refresh = useCallback(() => {
+    api.recycleBinState().then(setState).catch(() => {});
+  }, []);
+  useInterval(() => {
+    if (enabled) refresh();
+  }, 3000);
+  useEffect(() => {
+    if (enabled) refresh();
+  }, [enabled, refresh]);
+  useEffect(() => {
+    if (!enabled || (icons.empty && icons.full)) return;
+    let tries = 0;
+    let t: number | undefined;
+    const get = () =>
+      api.recycleBinIcons().then((got) => {
+        setIcons(got);
+        if ((!got.empty || !got.full) && ++tries < 3) t = window.setTimeout(get, 3000);
+      });
+    get();
+    return () => window.clearTimeout(t);
+  }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { state, icons, refresh };
+}
+
+function RecycleBinButton({
+  full,
+  icon,
+  showLabel,
+  dropTarget,
+  menuOpen,
+  onMenu,
+}: {
+  full: boolean;
+  icon: string | null;
+  showLabel: boolean;
+  dropTarget: boolean;
+  menuOpen: boolean;
+  onMenu: (el: HTMLElement) => void;
+}) {
+  return (
+    <button
+      className={"dock-app recycle-bin" + (dropTarget ? " drop-target" : "") + (menuOpen ? " stack-open" : "")}
+      title={showLabel ? undefined : "Recycle Bin"}
+      aria-label={full ? "Recycle Bin, has items" : "Recycle Bin, empty"}
+      data-entry-key={RECYCLE_KEY}
+      onClick={() => api.launch("shell:RecycleBinFolder").catch((err) => api.logMessage(`open recycle bin failed: ${err}`))}
+      onPointerDown={(ev) => {
+        if (ev.button === 2) onMenu(ev.currentTarget);
+      }}
+      onContextMenu={(ev) => ev.preventDefault()}
+    >
+      {showLabel && <span className="app-label">Recycle Bin</span>}
+      <AppIcon name="Recycle Bin" src={icon ?? undefined} />
+      <span className="run-dot" />
+    </button>
+  );
+}
+
+function fmtBytes(n: number) {
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  if (n < 1024 ** 3) return `${Math.round(n / 1024 ** 2)} MB`;
+  return `${(n / 1024 ** 3).toFixed(1)} GB`;
 }
 
 /** Keeps the latest value of something in a ref, for use inside timers and event handlers. */
@@ -151,7 +230,12 @@ type DockButtonProps = {
   dragging: boolean;
   dropTarget: boolean;
   open: boolean;
+  /** Just launched and waiting for its first window: the icon bounces. */
+  launching: boolean;
+  /** Highlighted by the keyboard (Win+T). */
+  kbFocus: boolean;
   onActivate: (e: DockEntry, el: HTMLElement) => void;
+  onLaunchNew: (e: DockEntry) => void;
   consumeDragClick: () => boolean;
   onHover: (e: DockEntry, el: HTMLElement) => void;
   onLeave: () => void;
@@ -170,7 +254,10 @@ function DockButton({
   dragging,
   dropTarget,
   open,
+  launching,
+  kbFocus,
   onActivate,
+  onLaunchNew,
   consumeDragClick,
   onHover,
   onLeave,
@@ -182,7 +269,7 @@ function DockButton({
 
   // Middle-click always starts a new copy, like the Windows taskbar.
   const onAuxClick = (ev: React.MouseEvent) => {
-    if (ev.button === 1 && e.launchTarget) api.launch(e.launchTarget);
+    if (ev.button === 1) onLaunchNew(e);
   };
 
   return (
@@ -193,7 +280,9 @@ function DockButton({
         (dragging ? " dragging" : "") +
         (dropTarget ? " drop-target" : "") +
         (e.folder ? " folder-stack" : "") +
-        (open ? " stack-open" : "")
+        (open ? " stack-open" : "") +
+        (launching ? " launching" : "") +
+        (kbFocus ? " kb-focus" : "")
       }
       title={showLabel ? undefined : e.name}
       aria-label={
@@ -319,45 +408,146 @@ function PowerRow({ close }: { close: () => void }) {
   );
 }
 
+/** One thing the launcher can open: an app, a Windows Settings page, or a file. */
+type LauncherResult =
+  | { kind: "app"; app: StartApp }
+  | { kind: "setting"; page: SettingsPage }
+  | { kind: "file"; file: FileHit };
+
+/** While searching, matching apps show two rows at first so settings and files stay in view. */
+const SEARCH_APP_CAP = 12;
+
+/** "C:\Users\paul\Documents\Work" → "Documents\Work": the folder a file is in, without the user-folder part. */
+function fileFolder(path: string) {
+  const dir = path.replace(/[\\/][^\\/]*$/, "");
+  return dir.replace(/^[a-z]:\\users\\[^\\]+\\?/i, "") || dir;
+}
+
 function LauncherPanel({
   icons,
   wantIcons,
   close,
   pinnedNames,
   onPin,
+  onLaunch,
+  searchFiles,
 }: {
   icons: Record<string, string>;
   wantIcons: (t: string[]) => void;
   close: () => void;
   pinnedNames: Set<string>;
   onPin: (a: StartApp) => void;
+  onLaunch: (a: StartApp) => void;
+  searchFiles: boolean;
 }) {
   const [apps, setApps] = useState<StartApp[]>([]);
   const [q, setQ] = useState("");
+  const [files, setFiles] = useState<FileHit[]>([]);
+  const [allApps, setAllApps] = useState(false);
+  const [sel, setSel] = useState(0);
   const [menu, setMenu] = useState<{ app: StartApp; x: number; y: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const fileReq = useRef(0);
 
   useEffect(() => {
     api.listStartApps().then(setApps);
     input.current?.focus();
   }, []);
 
+  // Open the search index's connection now, so the first file search is quick.
+  useEffect(() => {
+    if (searchFiles) api.searchFiles("").catch(() => {});
+  }, [searchFiles]);
+
+  const term = q.trim();
+  const searching = term.length > 0;
+
   const shown = useMemo(() => {
-    const t = q.trim().toLowerCase();
+    const t = term.toLowerCase();
     if (!t) return apps;
     // Names that start with the query come first.
     return apps
       .filter((a) => a.name.toLowerCase().includes(t))
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(t)) - Number(!b.name.toLowerCase().startsWith(t)));
-  }, [apps, q]);
+  }, [apps, term]);
+
+  const settingsHits = useMemo(() => matchSettings(term), [term]);
+
+  // Files: wait until typing pauses, and ignore answers to older searches.
+  useEffect(() => {
+    const id = ++fileReq.current;
+    if (!searchFiles || term.length < 2) {
+      setFiles([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      api
+        .searchFiles(term, 8)
+        .then((hits) => {
+          if (id === fileReq.current) setFiles(hits);
+        })
+        .catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [term, searchFiles]);
+
+  // A new search starts back at the top result with the short app list.
+  useEffect(() => {
+    setSel(0);
+    setAllApps(false);
+  }, [term]);
+
+  const appsShown = searching && !allApps ? shown.slice(0, SEARCH_APP_CAP) : shown;
+  const results: LauncherResult[] = [
+    ...appsShown.map((app) => ({ kind: "app" as const, app })),
+    ...(searching ? settingsHits : []).map((page) => ({ kind: "setting" as const, page })),
+    ...(searching ? files : []).map((file) => ({ kind: "file" as const, file })),
+  ];
+  const current = Math.min(sel, Math.max(0, results.length - 1));
 
   useEffect(() => wantIcons(shown.slice(0, 48).map((a) => a.target)), [shown, wantIcons]);
+  useEffect(() => wantIcons(files.map((f) => f.path)), [files, wantIcons]);
 
-  const open = (a: StartApp) => {
-    api.launch(a.target);
+  const openResult = (r: LauncherResult) => {
+    if (r.kind === "app") {
+      api.launch(r.app.target);
+      onLaunch(r.app);
+    }
+    else if (r.kind === "setting") api.launch(r.page.uri);
+    else api.launch(r.file.path);
     close();
   };
+
+  const move = (by: number) => {
+    if (!results.length) return;
+    const next = Math.max(0, Math.min(results.length - 1, current + by));
+    setSel(next);
+    panelRef.current?.querySelector(`[data-result="${next}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+
+  const isSel = (i: number) => searching && i === current;
+  const appButton = (a: StartApp, i: number) => (
+    <button
+      key={a.target}
+      className={"launcher-app" + (isSel(i) ? " selected" : "")}
+      data-result={i}
+      onClick={() => openResult({ kind: "app", app: a })}
+      title={a.name}
+      onPointerDown={(e) => {
+        if (e.button !== 2) return;
+        const box = panelRef.current!.getBoundingClientRect();
+        setMenu({ app: a, x: e.clientX - box.left, y: e.clientY - box.top });
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <AppIcon name={a.name} src={icons[a.target]} size={52} />
+      <span className="launcher-name">{a.name}</span>
+    </button>
+  );
+
+  const settingsStart = appsShown.length;
+  const filesStart = settingsStart + (searching ? settingsHits.length : 0);
 
   return (
     <div
@@ -371,19 +561,28 @@ function LauncherPanel({
     >
       <label className="search">
         <Icon name="search" />
-        <span className="sr-only">Search apps</span>
+        <span className="sr-only">{searchFiles ? "Search apps, settings and files" : "Search apps and settings"}</span>
         <input
           ref={input}
           value={q}
-          placeholder="Search apps"
+          placeholder={searchFiles ? "Search apps, settings and files" : "Search apps and settings"}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && shown[0]) open(shown[0]);
+            if (e.key === "Enter" && results[current]) {
+              e.preventDefault();
+              openResult(results[current]);
+            } else if (e.key === "ArrowDown" && searching) {
+              e.preventDefault();
+              move(1);
+            } else if (e.key === "ArrowUp" && searching) {
+              e.preventDefault();
+              move(-1);
+            }
           }}
         />
       </label>
       <div className="launcher-head">
-        <span className="strong">{q ? "Results" : "All apps"}</span>
+        <span className="strong">{searching ? "Results" : "All apps"}</span>
         <span className="muted small">{shown.length} apps</span>
         <button
           className="launcher-settings"
@@ -396,31 +595,77 @@ function LauncherPanel({
         </button>
       </div>
       <div
-        className="launcher-grid"
+        className="launcher-scroll"
         onScroll={(e) => {
           // Fetch icons for whatever has scrolled into view.
           const el = e.currentTarget;
           const row = Math.floor(el.scrollTop / 96);
-          wantIcons(shown.slice(row * 6, row * 6 + 48).map((a) => a.target));
+          wantIcons(appsShown.slice(row * 6, row * 6 + 48).map((a) => a.target));
         }}
       >
-        {shown.map((a) => (
-          <button
-            key={a.target}
-            className="launcher-app"
-            onClick={() => open(a)}
-            title={a.name}
-            onPointerDown={(e) => {
-              if (e.button !== 2) return;
-              const box = panelRef.current!.getBoundingClientRect();
-              setMenu({ app: a, x: e.clientX - box.left, y: e.clientY - box.top });
-            }}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            <AppIcon name={a.name} src={icons[a.target]} size={52} />
-            <span className="launcher-name">{a.name}</span>
-          </button>
-        ))}
+        {searching && appsShown.length > 0 && (
+          <div className="launcher-section">
+            <span>Apps</span>
+            {shown.length > appsShown.length && (
+              <button className="launcher-more" onClick={() => setAllApps(true)}>
+                Show all {shown.length}
+              </button>
+            )}
+          </div>
+        )}
+        {appsShown.length > 0 && <div className="launcher-grid">{appsShown.map(appButton)}</div>}
+
+        {searching && settingsHits.length > 0 && (
+          <>
+            <div className="launcher-section">
+              <span>Settings</span>
+            </div>
+            {settingsHits.map((p, j) => (
+              <button
+                key={p.uri}
+                className={"launcher-row" + (isSel(settingsStart + j) ? " selected" : "")}
+                data-result={settingsStart + j}
+                onClick={() => openResult({ kind: "setting", page: p })}
+              >
+                <span className="launcher-row-icon">
+                  <Icon name="gear" />
+                </span>
+                <span className="launcher-row-text">
+                  <span className="launcher-row-name">{p.name}</span>
+                  <span className="launcher-row-sub">Windows Settings</span>
+                </span>
+              </button>
+            ))}
+          </>
+        )}
+
+        {searching && files.length > 0 && (
+          <>
+            <div className="launcher-section">
+              <span>Files</span>
+            </div>
+            {files.map((f, j) => (
+              <button
+                key={f.path}
+                className={"launcher-row" + (isSel(filesStart + j) ? " selected" : "")}
+                data-result={filesStart + j}
+                title={f.path}
+                onClick={() => openResult({ kind: "file", file: f })}
+              >
+                <AppIcon name={f.name} src={icons[f.path]} size={32} />
+                <span className="launcher-row-text">
+                  <span className="launcher-row-name">{f.name}</span>
+                  <span className="launcher-row-sub">
+                    {f.isDir ? "Folder in " : ""}
+                    {fileFolder(f.path)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </>
+        )}
+
+        {searching && results.length === 0 && <p className="launcher-empty muted">Nothing found for "{term}"</p>}
       </div>
       <PowerRow close={close} />
       {menu && (
@@ -429,7 +674,7 @@ function LauncherPanel({
             className="menu-item"
             role="menuitem"
             onClick={() => {
-              open(menu.app);
+              openResult({ kind: "app", app: menu.app });
               setMenu(null);
             }}
           >
@@ -586,6 +831,7 @@ function useClockText(now: Date, s: Settings) {
 /** Panel widths, so a panel opened from an icon can sit centred above it without running off-screen. */
 const PANEL_W: Partial<Record<string, number>> = {
   appmenu: 280,
+  recyclemenu: 240,
   sound: 400,
   wifi: 380,
   update: 380,
@@ -593,8 +839,20 @@ const PANEL_W: Partial<Record<string, number>> = {
   "widget:downloads": 440,
   "widget:weather": 380,
   stack: 440,
+  quick: 380,
 };
 const panelWidth = (p: string) => PANEL_W[p] ?? 340;
+
+/** An app's jump-list entries as [heading, entries]: its Tasks first, then its own categories. */
+function groupTasks(tasks: JumpTask[]): [string, JumpTask[]][] {
+  const groups = new Map<string, JumpTask[]>();
+  for (const t of tasks.filter((t) => !t.category)) groups.set("Tasks", [...(groups.get("Tasks") ?? []), t]);
+  for (const t of tasks.filter((t) => t.category)) {
+    const key = t.category!;
+    groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
+  return [...groups.entries()];
+}
 
 // ---------- the dock ----------
 
@@ -619,13 +877,20 @@ export default function App() {
 
   const widgets = enabledWidgets(settings);
   const weather = useWeather(settings);
-  const { stats, history } = useStats(settings.widgetCpu || settings.widgetRam || settings.widgetStorage);
+  const { stats, history } = useStats(
+    settings.widgetCpu || settings.widgetRam || settings.widgetTemp || settings.widgetStorage,
+    settings.widgetTemp,
+  );
   const { audio, refresh: refreshAudio, setAudio } = useAudio(panel === "sound");
   const trayItems = useTray(settings.trayIcons);
   const update = useUpdate(settings.autoUpdate);
   const [updating, setUpdating] = useState(false);
   const [jump, setJump] = useState<JumpItem[]>([]);
+  const [tasks, setTasks] = useState<JumpTask[]>([]);
   const { wifi, refresh: refreshWifi } = useWifi(panel === "wifi");
+  const bin = useRecycleBin(settings.showRecycleBin);
+  const binFull = (bin.state?.items ?? 0) > 0;
+  const refreshBinRef = useLatest(bin.refresh);
 
   // Load pinned apps, and reload whenever the settings window changes them.
   useEffect(() => {
@@ -667,6 +932,12 @@ export default function App() {
       subs.forEach((p) => p.then((f) => f()));
     };
   }, [refreshWindows]);
+
+  // Virtual desktops (for the dots): checked every 2 seconds while the setting is on.
+  const [desktops, setDesktops] = useState<Desktops | null>(null);
+  useInterval(() => {
+    if (settings.showDesktops) api.virtualDesktops().then(setDesktops, () => setDesktops(null));
+  }, 2000);
 
   const trackKey = useRef("");
   useInterval(() => {
@@ -747,6 +1018,41 @@ export default function App() {
   const allEntriesRef = useLatest(allEntries);
   const menuKeyRef = useLatest(menuKey);
 
+  // ----- launch bounce: an app that's starting up bounces until its first window shows -----
+  const [bouncing, setBouncing] = useState<Record<string, number>>({});
+  const startBounce = useCallback((key: string) => {
+    const started = Date.now();
+    setBouncing((b) => ({ ...b, [key]: started }));
+    // Give up after 8 seconds (some apps never show a window, or show it under another name).
+    window.setTimeout(() => {
+      setBouncing((b) => {
+        if (b[key] !== started) return b;
+        const { [key]: _, ...rest } = b;
+        return rest;
+      });
+    }, 8000);
+  }, []);
+  // Stop as soon as the app has a window (or it's gone from the dock).
+  useEffect(() => {
+    setBouncing((b) => {
+      const done = Object.keys(b).filter((k) => {
+        const e = allEntries.find((x) => x.key === k);
+        return !e || e.windows.length > 0;
+      });
+      if (!done.length) return b;
+      const next = { ...b };
+      done.forEach((k) => delete next[k]);
+      return next;
+    });
+  }, [allEntries]);
+  /** Starts an app's launch bounce, if launching it now means starting it up. */
+  const bounceIfStarting = useCallback(
+    (e: DockEntry) => {
+      if (!e.folder && !e.windows.length && e.launchTarget) startBounce(e.key);
+    },
+    [startBounce],
+  );
+
   /** A click on a dock icon: folders open their stack, apps launch / switch / minimise. */
   const activate = useCallback(
     (e: DockEntry, el?: HTMLElement | null) => {
@@ -758,10 +1064,102 @@ export default function App() {
         return;
       }
       if (panelRef.current === "previews" || panelRef.current === "stack") openPanel(null);
+      bounceIfStarting(e);
       activateApp(e);
     },
-    [openPanel, panelRef, menuKeyRef],
+    [openPanel, panelRef, menuKeyRef, bounceIfStarting],
   );
+
+  /** Middle-click / Win+Shift+number: always start a new copy. */
+  const launchNew = useCallback(
+    (e: DockEntry) => {
+      if (!e.launchTarget) return;
+      bounceIfStarting(e);
+      api.launch(e.launchTarget);
+    },
+    [bounceIfStarting],
+  );
+
+  /** Something opened from the launcher: if it's pinned and not running yet, bounce its icon. */
+  const onLauncherLaunch = useCallback(
+    (a: StartApp) => {
+      const name = a.name.toLowerCase();
+      const e = entriesRef.current.pinned.find((p) => p.launchTarget === a.target || p.name.toLowerCase() === name);
+      if (e) bounceIfStarting(e);
+    },
+    [entriesRef, bounceIfStarting],
+  );
+
+  // Win+Shift+1 … 9: a new copy of that pinned app.
+  useEffect(() => {
+    const un = listen<number>("pin-hotkey-new", (ev) => {
+      const e = entriesRef.current.pinned[ev.payload];
+      if (e) launchNew(e);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [entriesRef, launchNew]);
+
+  // ----- Win+T: keyboard on the dock. Arrows / Tab move, Enter opens, Esc leaves. -----
+  const [kbIndex, setKbIndex] = useState<number | null>(null);
+  const kbIndexRef = useLatest(kbIndex);
+  const leaveKeyboard = useCallback((restore: boolean) => {
+    setKbIndex(null);
+    (document.activeElement as HTMLElement | null)?.blur();
+    api.dockKeyboard(false, restore);
+  }, []);
+  useEffect(() => {
+    const un = listen("dock-keyboard", () => {
+      const n = allEntriesRef.current.length;
+      if (!n) return;
+      if (kbIndexRef.current === null) {
+        if (panelRef.current) openPanel(null);
+        setKbIndex(0);
+        api.dockKeyboard(true);
+      } else {
+        setKbIndex((kbIndexRef.current + 1) % n);
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [allEntriesRef, kbIndexRef, panelRef, openPanel]);
+  useEffect(() => {
+    if (kbIndex === null) return;
+    const onKey = (ev: KeyboardEvent) => {
+      const list = allEntriesRef.current;
+      const n = list.length;
+      const i = Math.min(kbIndexRef.current ?? 0, n - 1);
+      const move = (to: number) => setKbIndex(((to % n) + n) % n);
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown" || (ev.key === "Tab" && !ev.shiftKey)) move(i + 1);
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp" || (ev.key === "Tab" && ev.shiftKey)) move(i - 1);
+      else if (ev.key === "Home") move(0);
+      else if (ev.key === "End") move(n - 1);
+      else if (ev.key === "Escape") leaveKeyboard(true);
+      else if (ev.key === "Enter") {
+        const e = list[i];
+        leaveKeyboard(false);
+        if (e) activate(e);
+      } else return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    // Clicking into another app ends keyboard mode too.
+    const un = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+      if (!focused && kbIndexRef.current !== null) leaveKeyboard(false);
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      un.then((f) => f());
+    };
+  }, [kbIndex === null, allEntriesRef, kbIndexRef, leaveKeyboard, activate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kbKey = kbIndex === null ? null : allEntries[Math.min(kbIndex, allEntries.length - 1)]?.key ?? null;
+  // Keep the highlighted icon focused, so screen readers say its name too.
+  useEffect(() => {
+    if (kbKey) document.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(kbKey)}"]`)?.focus({ preventScroll: true });
+  }, [kbKey]);
 
   // Win+1 … Win+9: the same as clicking that pinned app. Rust catches the keys.
   useEffect(() => {
@@ -780,33 +1178,42 @@ export default function App() {
     };
   }, [activate, entriesRef, pinsRef]);
 
-  // Files dragged from Explorer onto an app's icon open in that app.
+  // Files dragged from Explorer onto an app's icon open in that app; onto the Recycle Bin, they go in it.
   const [dropKey, setDropKey] = useState<string | null>(null);
   useEffect(() => {
-    const keyAt = (pos: { x: number; y: number }) => {
+    const targetAt = (pos: { x: number; y: number }): DockEntry | typeof RECYCLE_KEY | null => {
       const scale = window.devicePixelRatio || 1;
       const el = document.elementFromPoint(pos.x / scale, pos.y / scale)?.closest<HTMLElement>("[data-entry-key]");
+      if (el?.dataset.entryKey === RECYCLE_KEY) return RECYCLE_KEY;
       const e = el && allEntriesRef.current.find((x) => x.key === el.dataset.entryKey);
       return e && !e.folder && (e.programPath || e.launchTarget || e.aumid) ? e : null;
     };
+    const keyOf = (t: ReturnType<typeof targetAt>) => (t === RECYCLE_KEY ? RECYCLE_KEY : (t?.key ?? null));
     const un = getCurrentWebview().onDragDropEvent(({ payload: p }) => {
       if (p.type === "enter" || p.type === "over") {
-        setDropKey(keyAt(p.position)?.key ?? null);
+        setDropKey(keyOf(targetAt(p.position)));
       } else if (p.type === "leave") {
         setDropKey(null);
       } else if (p.type === "drop") {
         setDropKey(null);
-        const e = keyAt(p.position);
-        if (!e || !p.paths.length) return;
+        const t = targetAt(p.position);
+        if (!t || !p.paths.length) return;
+        if (t === RECYCLE_KEY) {
+          api
+            .recycleFiles(p.paths)
+            .catch((err) => api.logMessage(`recycle failed: ${err}`))
+            .finally(() => refreshBinRef.current());
+          return;
+        }
         api
-          .openFilesWith(e.programPath, e.launchTarget, e.aumid, p.paths)
-          .catch((err) => api.logMessage(`drop onto ${e.name} failed: ${err}`));
+          .openFilesWith(t.programPath, t.launchTarget, t.aumid, p.paths)
+          .catch((err) => api.logMessage(`drop onto ${t.name} failed: ${err}`));
       }
     });
     return () => {
       un.then((f) => f());
     };
-  }, [allEntriesRef]);
+  }, [allEntriesRef, refreshBinRef]);
 
   useEffect(() => {
     want(entries.others.map((e) => e.exe));
@@ -840,15 +1247,27 @@ export default function App() {
     });
   };
 
-  // Jump list (recent files) for the app whose right-click menu is open.
+  // Jump list (the app's tasks, its own categories, and recent files) for the app whose
+  // right-click menu is open.
   useEffect(() => {
     setJump([]);
+    setTasks([]);
     if (panel !== "appmenu" || !menuEntry) return;
     const e = menuEntry;
+    let live = true;
     api.jumpList(e.aumid, e.programPath).then((items) => {
+      if (!live) return;
       setJump(items);
       want(items.map((i) => i.path));
     });
+    api.jumpTasks(e.aumid, e.programPath).then((items) => {
+      if (!live) return;
+      setTasks(items);
+      want(items.filter((t) => !t.icon).map((t) => t.target));
+    });
+    return () => {
+      live = false;
+    };
   }, [panel, menuKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ----- pinning -----
@@ -992,7 +1411,10 @@ export default function App() {
       dragging={dragKey === e.key}
       dropTarget={dropKey === e.key}
       open={panel === "stack" && menuKey === e.key}
+      launching={e.key in bouncing}
+      kbFocus={kbKey === e.key}
       onActivate={activate}
+      onLaunchNew={launchNew}
       consumeDragClick={consumeDragClick}
       onHover={onAppHover}
       onLeave={onAppLeave}
@@ -1035,6 +1457,23 @@ export default function App() {
         {entries.pinned.map(dockButton)}
         {entries.others.length > 0 && <span className="apps-divider" aria-hidden="true" />}
         {entries.others.map(dockButton)}
+        {settings.showRecycleBin && (
+          <>
+            {allEntries.length > 0 && <span className="apps-divider" aria-hidden="true" />}
+            <RecycleBinButton
+              full={binFull}
+              icon={binFull ? bin.icons.full : bin.icons.empty}
+              showLabel={settings.showLabels && dragKey === null}
+              dropTarget={dropKey === RECYCLE_KEY}
+              menuOpen={panel === "recyclemenu"}
+              onMenu={(el) => {
+                window.clearTimeout(hoverTimer.current);
+                bin.refresh();
+                openPanel(panel === "recyclemenu" ? null : "recyclemenu", el);
+              }}
+            />
+          </>
+        )}
       </div>
     </>
   );
@@ -1074,8 +1513,33 @@ export default function App() {
     </div>
   );
 
+  const desktopDots = settings.showDesktops && desktops && desktops.count > 1 && (
+    <div className="desktops island" role="group" aria-label="Virtual desktops">
+      {Array.from({ length: desktops.count }, (_, i) => {
+        const on = i === desktops.current;
+        return (
+          <button
+            key={i}
+            className={"desk-dot" + (on ? " on" : "")}
+            aria-label={`Desktop ${i + 1}${on ? " (you're here)" : ""}`}
+            aria-pressed={on}
+            title={`Desktop ${i + 1}`}
+            onClick={() => {
+              if (on) return;
+              setDesktops({ ...desktops, current: i });
+              api.switchDesktop(i).catch((err) => api.logMessage(`switch desktop failed: ${err}`));
+            }}
+          >
+            <span />
+          </button>
+        );
+      })}
+    </div>
+  );
+
   const systemAndClock = (
     <>
+      {desktopDots}
       {widgetIsland}
       {settings.showSystem && (
         <div className="system island">
@@ -1106,6 +1570,32 @@ export default function App() {
           >
             <Icon name={audio?.muted || audio?.volume === 0 ? "volume-x" : "volume"} />
           </button>
+          {settings.showQuickToggles && (
+            <button
+              className={"sys-btn" + (panel === "quick" ? " on" : "")}
+              aria-label="Quick settings"
+              title="Quick settings"
+              onClick={(e) => openPanel(panel === "quick" ? null : "quick", e.currentTarget)}
+            >
+              <Icon name="toggles" />
+            </button>
+          )}
+          {settings.showMicButton && audio?.mic && (
+            <button
+              className={"sys-btn mic-btn" + (audio.mic.muted ? " mic-muted" : "")}
+              aria-label={audio.mic.muted ? "Microphone muted. Click to unmute." : "Microphone on. Click to mute."}
+              aria-pressed={audio.mic.muted}
+              title={audio.mic.muted ? "Microphone muted" : "Mute microphone"}
+              onClick={() => {
+                const mic = audio.mic;
+                if (!mic) return;
+                setAudio({ ...audio, mic: { ...mic, muted: !mic.muted } });
+                api.setMicMuted(!mic.muted).finally(refreshAudio);
+              }}
+            >
+              <Icon name={audio.mic.muted ? "mic-off" : "mic"} />
+            </button>
+          )}
           {settings.showLanguage && <KeyboardButton />}
           <button className="sys-btn notif" aria-label="Notifications" onClick={() => api.launch(SYSTEM_LINKS.notifications)}>
             <Icon name="bell" />
@@ -1153,6 +1643,8 @@ export default function App() {
         close={closePanel}
         pinnedNames={new Set(pins.map((p) => p.name.toLowerCase()))}
         onPin={pinFromLauncher}
+        onLaunch={onLauncherLaunch}
+        searchFiles={settings.searchFiles}
       />
     );
   } else if (panel === "music" && np) {
@@ -1191,6 +1683,27 @@ export default function App() {
     panelEl = (
       <div className="panel anchored menu-panel island" role="menu" aria-label={`${e.name} options`} style={anchoredStyle("appmenu")}>
         <span className="menu-title">{e.name}</span>
+        {groupTasks(tasks).map(([heading, items]) => (
+          <Fragment key={heading}>
+            <span className="menu-subtitle">{heading}</span>
+            {items.map((t) => (
+              <button
+                key={`${t.file}#${t.index}`}
+                className="menu-item small-item jump-item"
+                role="menuitem"
+                title={t.name}
+                onClick={() => {
+                  api.runJumpTask(t).catch((err) => api.logMessage(`jump task failed: ${err}`));
+                  openPanel(null);
+                }}
+              >
+                {t.icon || icons[t.target] ? <img src={t.icon ?? icons[t.target]} alt="" /> : <span className="jump-blank" />}
+                <span>{t.name}</span>
+              </button>
+            ))}
+            <span className="menu-sep" />
+          </Fragment>
+        ))}
         {jump.length > 0 && (
           <>
             <span className="menu-subtitle">Recent</span>
@@ -1276,6 +1789,41 @@ export default function App() {
         )}
       </div>
     );
+  } else if (panel === "recyclemenu") {
+    const items = bin.state?.items ?? 0;
+    panelEl = (
+      <div className="panel anchored menu-panel island" role="menu" aria-label="Recycle Bin options" style={anchoredStyle("recyclemenu")}>
+        <span className="menu-title">Recycle Bin</span>
+        <span className="menu-subtitle">
+          {items > 0 ? `${items} item${items === 1 ? "" : "s"}, ${fmtBytes(bin.state?.bytes ?? 0)}` : "Empty"}
+        </span>
+        <button
+          className="menu-item"
+          role="menuitem"
+          onClick={() => {
+            openPanel(null);
+            api.launch("shell:RecycleBinFolder").catch((err) => api.logMessage(`open recycle bin failed: ${err}`));
+          }}
+        >
+          Open
+        </button>
+        <button
+          className="menu-item danger"
+          role="menuitem"
+          disabled={items === 0}
+          onClick={() => {
+            openPanel(null);
+            // Windows asks "Are you sure?" itself.
+            api
+              .emptyRecycleBin()
+              .catch((err) => api.logMessage(`empty recycle bin failed: ${err}`))
+              .finally(bin.refresh);
+          }}
+        >
+          Empty Recycle Bin
+        </button>
+      </div>
+    );
   } else if (panel === "previews" && menuEntry && menuEntry.windows.length > 0) {
     const width = menuEntry.windows.length * 252 + 20;
     panelEl = (
@@ -1344,6 +1892,12 @@ export default function App() {
         <WifiPanel wifi={wifi} refresh={refreshWifi} />
       </div>
     );
+  } else if (panel === "quick") {
+    panelEl = (
+      <div className="panel anchored widget-panel island" role="dialog" aria-label="Quick settings" style={anchoredStyle("quick")}>
+        <QuickPanel close={closePanel} />
+      </div>
+    );
   } else if (panel === "tray") {
     panelEl = (
       <div className="panel anchored widget-panel island" role="dialog" aria-label="Background apps" style={anchoredStyle("tray")}>
@@ -1368,8 +1922,8 @@ export default function App() {
             api.openSettings();
           }}
         />
-      ) : id === "cpu" || id === "ram" || id === "storage" ? (
-        <SystemPanel stats={stats} history={history} />
+      ) : id === "cpu" || id === "ram" || id === "temp" || id === "storage" ? (
+        <SystemPanel stats={stats} history={history} tempUnit={settings.tempUnit} />
       ) : id === "date" ? (
         <CalendarPanel now={now} />
       ) : id === "note" ? (
