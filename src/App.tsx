@@ -5,6 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useSettings, type Settings } from "./settings";
 import {
   api,
+  loadIcons,
   windowsForPin,
   SYSTEM_LINKS,
   type HitRect,
@@ -12,6 +13,7 @@ import {
   type NowPlaying,
   type Pin,
   type PowerAction,
+  type RecycleBinState,
   type StartApp,
   type WinInfo,
 } from "./api";
@@ -54,6 +56,7 @@ type Panel =
   | "update"
   | "games"
   | "stack"
+  | "recyclemenu"
   | `widget:${WidgetId}`;
 
 const DISMISSED_UPDATE_KEY = "islands-dismissed-update";
@@ -76,7 +79,7 @@ function useClock() {
   return now;
 }
 
-/** Icons are fetched once per target and kept for the session. */
+/** Icons are fetched once per target (retried a few times if Windows wasn't ready) and kept for the session. */
 function useIconCache() {
   const [icons, setIcons] = useState<Record<string, string>>({});
   const requested = useRef(new Set<string>());
@@ -84,9 +87,79 @@ function useIconCache() {
     const fresh = targets.filter((t): t is string => !!t && !requested.current.has(t));
     if (!fresh.length) return;
     fresh.forEach((t) => requested.current.add(t));
-    api.getIcons(fresh).then((got) => setIcons((old) => ({ ...old, ...got })));
+    loadIcons(fresh, 96, (got) => setIcons((old) => ({ ...old, ...got })));
   }, []);
   return { icons, want };
+}
+
+const RECYCLE_KEY = "recycle-bin";
+
+/** The Recycle Bin's state (checked every few seconds) and Windows' empty / full pictures of it. */
+function useRecycleBin(enabled: boolean) {
+  const [state, setState] = useState<RecycleBinState | null>(null);
+  const [icons, setIcons] = useState<{ empty: string | null; full: string | null }>({ empty: null, full: null });
+  const refresh = useCallback(() => {
+    api.recycleBinState().then(setState).catch(() => {});
+  }, []);
+  useInterval(() => {
+    if (enabled) refresh();
+  }, 3000);
+  useEffect(() => {
+    if (enabled) refresh();
+  }, [enabled, refresh]);
+  useEffect(() => {
+    if (!enabled || (icons.empty && icons.full)) return;
+    let tries = 0;
+    let t: number | undefined;
+    const get = () =>
+      api.recycleBinIcons().then((got) => {
+        setIcons(got);
+        if ((!got.empty || !got.full) && ++tries < 3) t = window.setTimeout(get, 3000);
+      });
+    get();
+    return () => window.clearTimeout(t);
+  }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { state, icons, refresh };
+}
+
+function RecycleBinButton({
+  full,
+  icon,
+  showLabel,
+  dropTarget,
+  menuOpen,
+  onMenu,
+}: {
+  full: boolean;
+  icon: string | null;
+  showLabel: boolean;
+  dropTarget: boolean;
+  menuOpen: boolean;
+  onMenu: (el: HTMLElement) => void;
+}) {
+  return (
+    <button
+      className={"dock-app recycle-bin" + (dropTarget ? " drop-target" : "") + (menuOpen ? " stack-open" : "")}
+      title={showLabel ? undefined : "Recycle Bin"}
+      aria-label={full ? "Recycle Bin, has items" : "Recycle Bin, empty"}
+      data-entry-key={RECYCLE_KEY}
+      onClick={() => api.launch("shell:RecycleBinFolder").catch((err) => api.logMessage(`open recycle bin failed: ${err}`))}
+      onPointerDown={(ev) => {
+        if (ev.button === 2) onMenu(ev.currentTarget);
+      }}
+      onContextMenu={(ev) => ev.preventDefault()}
+    >
+      {showLabel && <span className="app-label">Recycle Bin</span>}
+      <AppIcon name="Recycle Bin" src={icon ?? undefined} />
+      <span className="run-dot" />
+    </button>
+  );
+}
+
+function fmtBytes(n: number) {
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  if (n < 1024 ** 3) return `${Math.round(n / 1024 ** 2)} MB`;
+  return `${(n / 1024 ** 3).toFixed(1)} GB`;
 }
 
 /** Keeps the latest value of something in a ref, for use inside timers and event handlers. */
@@ -586,6 +659,7 @@ function useClockText(now: Date, s: Settings) {
 /** Panel widths, so a panel opened from an icon can sit centred above it without running off-screen. */
 const PANEL_W: Partial<Record<string, number>> = {
   appmenu: 280,
+  recyclemenu: 240,
   sound: 400,
   wifi: 380,
   update: 380,
@@ -626,6 +700,9 @@ export default function App() {
   const [updating, setUpdating] = useState(false);
   const [jump, setJump] = useState<JumpItem[]>([]);
   const { wifi, refresh: refreshWifi } = useWifi(panel === "wifi");
+  const bin = useRecycleBin(settings.showRecycleBin);
+  const binFull = (bin.state?.items ?? 0) > 0;
+  const refreshBinRef = useLatest(bin.refresh);
 
   // Load pinned apps, and reload whenever the settings window changes them.
   useEffect(() => {
@@ -780,33 +857,42 @@ export default function App() {
     };
   }, [activate, entriesRef, pinsRef]);
 
-  // Files dragged from Explorer onto an app's icon open in that app.
+  // Files dragged from Explorer onto an app's icon open in that app; onto the Recycle Bin, they go in it.
   const [dropKey, setDropKey] = useState<string | null>(null);
   useEffect(() => {
-    const keyAt = (pos: { x: number; y: number }) => {
+    const targetAt = (pos: { x: number; y: number }): DockEntry | typeof RECYCLE_KEY | null => {
       const scale = window.devicePixelRatio || 1;
       const el = document.elementFromPoint(pos.x / scale, pos.y / scale)?.closest<HTMLElement>("[data-entry-key]");
+      if (el?.dataset.entryKey === RECYCLE_KEY) return RECYCLE_KEY;
       const e = el && allEntriesRef.current.find((x) => x.key === el.dataset.entryKey);
       return e && !e.folder && (e.programPath || e.launchTarget || e.aumid) ? e : null;
     };
+    const keyOf = (t: ReturnType<typeof targetAt>) => (t === RECYCLE_KEY ? RECYCLE_KEY : (t?.key ?? null));
     const un = getCurrentWebview().onDragDropEvent(({ payload: p }) => {
       if (p.type === "enter" || p.type === "over") {
-        setDropKey(keyAt(p.position)?.key ?? null);
+        setDropKey(keyOf(targetAt(p.position)));
       } else if (p.type === "leave") {
         setDropKey(null);
       } else if (p.type === "drop") {
         setDropKey(null);
-        const e = keyAt(p.position);
-        if (!e || !p.paths.length) return;
+        const t = targetAt(p.position);
+        if (!t || !p.paths.length) return;
+        if (t === RECYCLE_KEY) {
+          api
+            .recycleFiles(p.paths)
+            .catch((err) => api.logMessage(`recycle failed: ${err}`))
+            .finally(() => refreshBinRef.current());
+          return;
+        }
         api
-          .openFilesWith(e.programPath, e.launchTarget, e.aumid, p.paths)
-          .catch((err) => api.logMessage(`drop onto ${e.name} failed: ${err}`));
+          .openFilesWith(t.programPath, t.launchTarget, t.aumid, p.paths)
+          .catch((err) => api.logMessage(`drop onto ${t.name} failed: ${err}`));
       }
     });
     return () => {
       un.then((f) => f());
     };
-  }, [allEntriesRef]);
+  }, [allEntriesRef, refreshBinRef]);
 
   useEffect(() => {
     want(entries.others.map((e) => e.exe));
@@ -1035,6 +1121,23 @@ export default function App() {
         {entries.pinned.map(dockButton)}
         {entries.others.length > 0 && <span className="apps-divider" aria-hidden="true" />}
         {entries.others.map(dockButton)}
+        {settings.showRecycleBin && (
+          <>
+            {allEntries.length > 0 && <span className="apps-divider" aria-hidden="true" />}
+            <RecycleBinButton
+              full={binFull}
+              icon={binFull ? bin.icons.full : bin.icons.empty}
+              showLabel={settings.showLabels && dragKey === null}
+              dropTarget={dropKey === RECYCLE_KEY}
+              menuOpen={panel === "recyclemenu"}
+              onMenu={(el) => {
+                window.clearTimeout(hoverTimer.current);
+                bin.refresh();
+                openPanel(panel === "recyclemenu" ? null : "recyclemenu", el);
+              }}
+            />
+          </>
+        )}
       </div>
     </>
   );
@@ -1274,6 +1377,41 @@ export default function App() {
             {e.windows.length > 1 ? `Close all ${e.windows.length} windows` : "Close window"}
           </button>
         )}
+      </div>
+    );
+  } else if (panel === "recyclemenu") {
+    const items = bin.state?.items ?? 0;
+    panelEl = (
+      <div className="panel anchored menu-panel island" role="menu" aria-label="Recycle Bin options" style={anchoredStyle("recyclemenu")}>
+        <span className="menu-title">Recycle Bin</span>
+        <span className="menu-subtitle">
+          {items > 0 ? `${items} item${items === 1 ? "" : "s"}, ${fmtBytes(bin.state?.bytes ?? 0)}` : "Empty"}
+        </span>
+        <button
+          className="menu-item"
+          role="menuitem"
+          onClick={() => {
+            openPanel(null);
+            api.launch("shell:RecycleBinFolder").catch((err) => api.logMessage(`open recycle bin failed: ${err}`));
+          }}
+        >
+          Open
+        </button>
+        <button
+          className="menu-item danger"
+          role="menuitem"
+          disabled={items === 0}
+          onClick={() => {
+            openPanel(null);
+            // Windows asks "Are you sure?" itself.
+            api
+              .emptyRecycleBin()
+              .catch((err) => api.logMessage(`empty recycle bin failed: ${err}`))
+              .finally(bin.refresh);
+          }}
+        >
+          Empty Recycle Bin
+        </button>
       </div>
     );
   } else if (panel === "previews" && menuEntry && menuEntry.windows.length > 0) {

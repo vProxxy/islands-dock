@@ -1830,3 +1830,12 @@ button.sys-lang:hover {
   white-space: nowrap;
   min-width: 0;
 }
+
+/* A menu choice that can't be used right now (e.g. emptying an already-empty Recycle Bin). */
+.menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.menu-item:disabled:hover {
+  background: none;
+}

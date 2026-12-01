@@ -1,9 +1,11 @@
 mod apps;
 mod audio;
+mod backup;
 mod gamemode;
 mod games;
 mod icons;
 mod media;
+mod recycle;
 mod settings;
 mod shellapps;
 mod stacks;
@@ -414,6 +416,12 @@ pub fn run() {
             games::list_games,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
+            recycle::recycle_bin_state,
+            recycle::recycle_bin_icons,
+            recycle::empty_recycle_bin,
+            recycle::recycle_files,
+            backup::backup_settings,
+            backup::restore_settings_backup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
