@@ -49,14 +49,15 @@ $asset = Join-Path $out $assetName
 Copy-Item $built $asset -Force
 
 # latest.json: what installed docks read to find (and verify) the new version.
-$notes = Get-Content $NotesFile -Raw
+# Plain strings (Get-Content would attach file metadata that ends up inside the JSON).
+$notes = [IO.File]::ReadAllText((Resolve-Path $NotesFile)).Trim()
 $latest = [ordered]@{
     version   = $version
     notes     = $notes
     pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     platforms = [ordered]@{
         "windows-x86_64" = [ordered]@{
-            signature = (Get-Content "$built.sig" -Raw).Trim()
+            signature = [IO.File]::ReadAllText("$built.sig").Trim()
             url       = "https://github.com/$Repo/releases/download/$tag/$assetName"
         }
     }
