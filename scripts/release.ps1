@@ -33,7 +33,10 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
 npm run tauri build
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
-$targetDir = (cargo metadata --format-version 1 --no-deps --manifest-path src-tauri\Cargo.toml | ConvertFrom-Json).target_directory
+# Ask from inside src-tauri so a local .cargo/config.toml (custom build folder) is honoured.
+Push-Location src-tauri
+$targetDir = (cargo metadata --format-version 1 --no-deps 2>$null | ConvertFrom-Json).target_directory
+Pop-Location
 $bundle = Join-Path $targetDir "release\bundle\nsis"
 $built = Join-Path $bundle "Islands Dock_${version}_x64-setup.exe"
 if (-not (Test-Path "$built.sig")) { throw "No signature next to the installer; is createUpdaterArtifacts on?" }
