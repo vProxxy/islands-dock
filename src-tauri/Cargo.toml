@@ -69,6 +69,8 @@ features = [
   "Win32_System_Rpc",
   "Win32_Storage_EnhancedStorage",
   "Win32_System_Environment",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_ProcessStatus",
 ]
 
 

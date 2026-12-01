@@ -21,7 +21,7 @@ import {
   type WinInfo,
 } from "./api";
 import { installUpdate, useUpdate } from "./updates";
-import { GamesPanel } from "./gaming";
+import { GamesPanel, pickerOpen } from "./gaming";
 import { QuickPanel } from "./quick";
 import { Icon } from "./icons";
 import { matchSettings, type SettingsPage } from "./launcherSearch";
@@ -969,7 +969,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && openPanel(null);
     window.addEventListener("keydown", onKey);
     const un = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-      if (!focused && panelRef.current !== "previews") openPanel(null);
+      if (!focused && panelRef.current !== "previews" && !pickerOpen.current) openPanel(null);
     });
     return () => {
       window.removeEventListener("keydown", onKey);

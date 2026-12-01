@@ -4,6 +4,7 @@ mod audio;
 mod desktops;
 mod backup;
 mod gamemode;
+mod gamedata;
 mod games;
 mod icons;
 mod jumptasks;
@@ -459,6 +460,12 @@ pub fn run() {
             stacks::toggle_desktop,
             stacks::open_files_with,
             games::list_games,
+            gamedata::game_prefs,
+            gamedata::set_game_prefs,
+            gamedata::add_manual_game,
+            gamedata::remove_manual_game,
+            gamedata::pick_companion,
+            gamedata::running_apps,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
             quick::quick_state,

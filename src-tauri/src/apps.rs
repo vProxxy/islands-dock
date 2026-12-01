@@ -124,7 +124,7 @@ pub fn save_pins(app: tauri::AppHandle, pins: Vec<Pin>) -> Result<(), String> {
 }
 
 /// Finds the program a .lnk shortcut points at (so the dock can tell when it's running).
-fn shortcut_target(path: &str) -> Option<String> {
+pub(crate) fn shortcut_target(path: &str) -> Option<String> {
     let path = path.to_string();
     std::thread::spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
