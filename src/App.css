@@ -1830,3 +1830,82 @@ button.sys-lang:hover {
   white-space: nowrap;
   min-width: 0;
 }
+
+/* An app that's starting up bounces (macOS style) until its first window shows.
+   Uses the separate `translate` property so it never fights the click squeeze / drop zoom
+   (`transform`) or magnify (width / height). A plain CSS animation keeps running in the
+   transparent dock window, unlike a script-driven one. */
+.dock-app.launching .app-img,
+.dock-app.launching .app-letter {
+  animation: launch-bounce 0.9s infinite;
+}
+@keyframes launch-bounce {
+  0% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  35% {
+    /* Capped so a big icon can't jump out of the top of the dock window. */
+    translate: 0 calc(-1 * min(20px, var(--icon) * 0.4));
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  70%,
+  100% {
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-app.launching .app-img,
+  .dock-app.launching .app-letter {
+    animation: launch-pulse 1.2s ease-in-out infinite;
+  }
+}
+@keyframes launch-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Win+T: the app the keyboard is on. */
+.dock-app.kb-focus {
+  background: var(--island-2);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  outline: none;
+}
+.dock-app.kb-focus .app-label {
+  opacity: 1;
+  transform: none;
+}
+
+/* Virtual desktops: one dot per desktop, the one you're on is a wide accent pill. */
+.desktops {
+  height: var(--bar);
+  box-sizing: border-box;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.desk-dot {
+  height: 36px;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.desk-dot span {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--muted);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.desk-dot:hover {
+  background: var(--island-2);
+}
+.desk-dot.on span {
+  width: 20px;
+  background: var(--accent);
+}

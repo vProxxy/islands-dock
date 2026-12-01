@@ -474,6 +474,12 @@ export default function SettingsPage() {
               checked={s.showDesktopButton}
               onChange={(showDesktopButton) => update({ showDesktopButton })}
             />
+            <Toggle
+              label="Virtual desktop dots"
+              hint="When you have more than one desktop (Task View), dots show which one you're on. Click a dot to jump to that desktop."
+              checked={s.showDesktops}
+              onChange={(showDesktops) => update({ showDesktops })}
+            />
           </div>
         </section>
 
@@ -494,8 +500,8 @@ export default function SettingsPage() {
               onChange={(showBadges) => update({ showBadges })}
             />
             <Toggle
-              label="Win+1 to Win+9 open pinned apps"
-              hint="Like the Windows taskbar: Win+1 is your first pinned app, Win+2 the second, and so on."
+              label="Taskbar shortcuts (Win+1 to Win+9, Win+T)"
+              hint="Like the Windows taskbar: Win+1 is your first pinned app, Win+2 the second, and so on. Add Shift (Win+Shift+1) to open a new copy. Win+T moves the keyboard onto the dock: arrows to move, Enter to open, Esc to leave."
               checked={s.pinHotkeys}
               onChange={(pinHotkeys) => update({ pinHotkeys })}
             />
