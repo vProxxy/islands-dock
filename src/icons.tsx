@@ -161,6 +161,23 @@ const paths: Record<string, React.ReactNode> = {
       <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
     </>
   ),
+  "bell-off": (
+    <>
+      <path d="M8.7 3.6A6 6 0 0 1 18 8c0 2.7.4 4.6 1 6" />
+      <path d="M17 17H3s3-2 3-9c0-.6.1-1.2.3-1.8" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      <line x1="3" y1="3" x2="21" y2="21" />
+    </>
+  ),
+  bluetooth: <polyline points="7 7 17 17 12 22 12 2 17 7 7 17" />,
+  toggles: (
+    <>
+      <rect x="3" y="5" width="18" height="6" rx="3" />
+      <circle cx="15" cy="8" r="1.5" fill="currentColor" />
+      <rect x="3" y="13" width="18" height="6" rx="3" />
+      <circle cx="9" cy="16" r="1.5" fill="currentColor" />
+    </>
+  ),
   pause: (
     <>
       <line x1="8" y1="5" x2="8" y2="19" />

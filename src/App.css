@@ -1830,3 +1830,43 @@ button.sys-lang:hover {
   white-space: nowrap;
   min-width: 0;
 }
+
+/* ---------- quick settings ---------- */
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.quick-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--island-2);
+  text-align: left;
+  min-width: 0;
+}
+.quick-tile:hover {
+  filter: brightness(1.15);
+}
+.quick-tile.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.quick-tile .icon {
+  margin-bottom: 4px;
+}
+.quick-tile-label {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.quick-tile-sub {
+  font-size: 12px;
+  opacity: 0.75;
+}

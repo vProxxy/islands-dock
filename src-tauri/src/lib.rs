@@ -4,6 +4,7 @@ mod gamemode;
 mod games;
 mod icons;
 mod media;
+mod quick;
 mod settings;
 mod shellapps;
 mod stacks;
@@ -414,6 +415,8 @@ pub fn run() {
             games::list_games,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
+            quick::quick_state,
+            quick::bluetooth_set_enabled,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -462,6 +462,12 @@ export default function SettingsPage() {
               onChange={(showLanguage) => update({ showLanguage })}
             />
             <Toggle
+              label="Quick settings button"
+              hint="Switch Bluetooth on or off, and see whether Night light and Do not disturb are on."
+              checked={s.showQuickToggles}
+              onChange={(showQuickToggles) => update({ showQuickToggles })}
+            />
+            <Toggle
               label="Tray icons in the dock"
               hint="The ^ button shows Steam, Discord, Surfshark and other tray icons. Off: it peeks at the Windows tray instead. Takes effect after restarting the dock."
               checked={s.trayIcons}

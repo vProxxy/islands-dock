@@ -69,6 +69,7 @@ export type WifiState = {
   networks: WifiNetwork[];
   problem: string | null;
 };
+export type QuickState = { bluetooth: boolean | null; nightLight: boolean | null; dnd: boolean | null };
 export type TrayItem = { id: string; tip: string; icon: string; exe: string; hidden: boolean };
 
 export type HitRect = { x: number; y: number; w: number; h: number };
@@ -129,6 +130,8 @@ export const api = {
   toggleDesktop: () => invoke<void>("toggle_desktop"),
   openFilesWith: (exe: string | undefined, target: string | undefined, aumid: string | undefined, paths: string[]) =>
     invoke<void>("open_files_with", { exe, target, aumid, paths }),
+  quickState: () => invoke<QuickState>("quick_state"),
+  bluetoothSetEnabled: (enabled: boolean) => invoke<void>("bluetooth_set_enabled", { enabled }),
 };
 
 /** A pin for a folder, named after it. */
@@ -160,4 +163,7 @@ export const SYSTEM_LINKS = {
   wifiSettings: "ms-settings:network-wifi",
   locationSettings: "ms-settings:privacy-location",
   notifications: "ms-actioncenter:",
+  bluetoothSettings: "ms-settings:bluetooth",
+  nightLightSettings: "ms-settings:nightlight",
+  notificationSettings: "ms-settings:notifications",
 };

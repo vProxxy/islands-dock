@@ -17,6 +17,7 @@ import {
 } from "./api";
 import { installUpdate, useUpdate } from "./updates";
 import { GamesPanel } from "./gaming";
+import { QuickPanel } from "./quick";
 import { Icon } from "./icons";
 import {
   CalendarPanel,
@@ -54,6 +55,7 @@ type Panel =
   | "update"
   | "games"
   | "stack"
+  | "quick"
   | `widget:${WidgetId}`;
 
 const DISMISSED_UPDATE_KEY = "islands-dismissed-update";
@@ -593,6 +595,7 @@ const PANEL_W: Partial<Record<string, number>> = {
   "widget:downloads": 440,
   "widget:weather": 380,
   stack: 440,
+  quick: 380,
 };
 const panelWidth = (p: string) => PANEL_W[p] ?? 340;
 
@@ -1106,6 +1109,16 @@ export default function App() {
           >
             <Icon name={audio?.muted || audio?.volume === 0 ? "volume-x" : "volume"} />
           </button>
+          {settings.showQuickToggles && (
+            <button
+              className={"sys-btn" + (panel === "quick" ? " on" : "")}
+              aria-label="Quick settings"
+              title="Quick settings"
+              onClick={(e) => openPanel(panel === "quick" ? null : "quick", e.currentTarget)}
+            >
+              <Icon name="toggles" />
+            </button>
+          )}
           {settings.showLanguage && <KeyboardButton />}
           <button className="sys-btn notif" aria-label="Notifications" onClick={() => api.launch(SYSTEM_LINKS.notifications)}>
             <Icon name="bell" />
@@ -1342,6 +1355,12 @@ export default function App() {
     panelEl = (
       <div className="panel anchored widget-panel island" role="dialog" aria-label="Wi-Fi" style={anchoredStyle("wifi")}>
         <WifiPanel wifi={wifi} refresh={refreshWifi} />
+      </div>
+    );
+  } else if (panel === "quick") {
+    panelEl = (
+      <div className="panel anchored widget-panel island" role="dialog" aria-label="Quick settings" style={anchoredStyle("quick")}>
+        <QuickPanel close={closePanel} />
       </div>
     );
   } else if (panel === "tray") {
