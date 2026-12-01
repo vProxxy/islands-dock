@@ -8,6 +8,12 @@ and React.
 
 [Watch the full-quality video (MP4)](docs/showcase.mp4) · made with [Remotion](https://www.remotion.dev); the source is in [`video/`](video/).
 
+## Install
+
+Download the installer from the [latest release](https://github.com/vProxxy/islands-dock/releases/latest)
+and run it. It installs just for you (no admin prompt). The installer isn't code-signed, so
+Windows may say "Windows protected your PC": click **More info → Run anyway**.
+
 ## What it does
 
 - **Replaces the Windows taskbar** — hides it, reserves the bottom of the screen so maximised
