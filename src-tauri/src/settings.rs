@@ -72,6 +72,8 @@ pub struct Settings {
     pub clock_seconds: bool,
     /// The quick settings button (Bluetooth, Night light, Do not disturb) in the system island.
     pub show_quick_toggles: bool,
+    /// A small microphone mute button in the system island.
+    pub show_mic_button: bool,
 }
 
 impl Default for Settings {
@@ -123,6 +125,7 @@ impl Default for Settings {
             clock_show_date: true,
             clock_seconds: false,
             show_quick_toggles: true,
+            show_mic_button: false,
         }
     }
 }

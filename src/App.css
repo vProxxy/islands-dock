@@ -1729,6 +1729,17 @@ button.sys-lang:hover {
   background: var(--island-2);
 }
 
+/* microphone muted: accent-filled so it's obvious at a glance */
+.sys-btn.mic-muted,
+.round-icon.mic-muted {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.sys-btn.mic-btn .icon {
+  width: 17px;
+  height: 17px;
+}
+
 /* ---------- auto-hide ---------- */
 .dock {
   transition: transform 0.25s ease;

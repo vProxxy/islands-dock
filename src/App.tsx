@@ -1119,6 +1119,22 @@ export default function App() {
               <Icon name="toggles" />
             </button>
           )}
+          {settings.showMicButton && audio?.mic && (
+            <button
+              className={"sys-btn mic-btn" + (audio.mic.muted ? " mic-muted" : "")}
+              aria-label={audio.mic.muted ? "Microphone muted. Click to unmute." : "Microphone on. Click to mute."}
+              aria-pressed={audio.mic.muted}
+              title={audio.mic.muted ? "Microphone muted" : "Mute microphone"}
+              onClick={() => {
+                const mic = audio.mic;
+                if (!mic) return;
+                setAudio({ ...audio, mic: { ...mic, muted: !mic.muted } });
+                api.setMicMuted(!mic.muted).finally(refreshAudio);
+              }}
+            >
+              <Icon name={audio.mic.muted ? "mic-off" : "mic"} />
+            </button>
+          )}
           {settings.showLanguage && <KeyboardButton />}
           <button className="sys-btn notif" aria-label="Notifications" onClick={() => api.launch(SYSTEM_LINKS.notifications)}>
             <Icon name="bell" />

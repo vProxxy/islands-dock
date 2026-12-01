@@ -51,7 +51,14 @@ export type GpuStats = { name: string; temp: number; load: number; memUsed: numb
 export type PowerAction = "lock" | "sleep" | "restart" | "shutdown" | "signout";
 
 export type KeyboardState = { current: number; layouts: { id: number; tag: string }[] };
-export type AudioState = { volume: number; muted: boolean; apps: { exe: string; volume: number; muted: boolean }[] };
+export type AudioOutput = { id: string; name: string; isDefault: boolean };
+export type AudioState = {
+  volume: number;
+  muted: boolean;
+  apps: { exe: string; volume: number; muted: boolean }[];
+  outputs: AudioOutput[];
+  mic: { name: string; muted: boolean } | null;
+};
 export type SystemStats = {
   cpu: number;
   ramUsed: number;
@@ -122,6 +129,8 @@ export const api = {
   audioState: () => invoke<AudioState | null>("audio_state"),
   setVolume: (volume?: number, muted?: boolean) => invoke<void>("set_volume", { volume, muted }),
   setAppVolume: (exe: string, volume?: number, muted?: boolean) => invoke<void>("set_app_volume", { exe, volume, muted }),
+  setDefaultOutput: (id: string) => invoke<void>("set_default_output", { id }),
+  setMicMuted: (muted: boolean) => invoke<void>("set_mic_muted", { muted }),
   quitDock: () => invoke<void>("quit_dock"),
   listFolder: (path: string, limit = 15) => invoke<DownloadItem[]>("list_folder", { path, limit }),
   knownFolder: (name: "downloads" | "documents" | "desktop" | "pictures" | "music" | "videos") =>
