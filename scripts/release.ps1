@@ -13,7 +13,9 @@ param(
     [string]$Repo = "vProxxy/islands-dock",
     [string]$KeyPath = "$env:USERPROFILE\.tauri\islands-dock.key"
 )
-$ErrorActionPreference = "Stop"
+# Not "Stop": Windows PowerShell treats anything a build tool prints to stderr as fatal.
+# Each step checks its exit code instead.
+$ErrorActionPreference = "Continue"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
@@ -64,4 +66,5 @@ $fullNotes = Join-Path $out "notes.md"
 [IO.File]::WriteAllText($fullNotes, "$notes`n`nSHA-256: ``$hash``", (New-Object Text.UTF8Encoding $false))
 
 gh release create $tag $asset $latestPath --repo $Repo --title "Islands Dock $version" --notes-file $fullNotes --target main --latest
+if ($LASTEXITCODE -ne 0) { throw "Creating the GitHub release failed" }
 Write-Host "Done: https://github.com/$Repo/releases/tag/$tag"
