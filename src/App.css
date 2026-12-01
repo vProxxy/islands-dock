@@ -2370,6 +2370,7 @@ button.sys-lang:hover {
 .desk-dot.on span {
   width: 20px;
   background: var(--accent);
+}
 /* A menu choice that can't be used right now (e.g. emptying an already-empty Recycle Bin). */
 .menu-item:disabled {
   opacity: 0.45;
