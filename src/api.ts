@@ -44,6 +44,15 @@ export type SystemStats = {
 };
 export type DownloadItem = { name: string; path: string; modified: number; isDir: boolean; size: number };
 export type ThumbSlot = { hwnd: number; x: number; y: number; w: number; h: number };
+export type WifiNetwork = { ssid: string; signal: number; secured: boolean; connected: boolean; saved: boolean };
+export type WifiState = {
+  available: boolean;
+  enabled: boolean;
+  connected: string | null;
+  signal: number;
+  networks: WifiNetwork[];
+  problem: string | null;
+};
 export type TrayItem = { id: string; tip: string; icon: string; exe: string; hidden: boolean };
 
 export type HitRect = { x: number; y: number; w: number; h: number };
@@ -78,6 +87,11 @@ export const api = {
   saveNote: (text: string) => invoke<void>("save_note", { text }),
   showThumbnails: (slots: ThumbSlot[]) => invoke<void>("show_thumbnails", { slots }),
   hideThumbnails: () => invoke<void>("hide_thumbnails"),
+  wifiState: () => invoke<WifiState>("wifi_state"),
+  wifiScan: () => invoke<void>("wifi_scan"),
+  wifiConnect: (ssid: string, password?: string) => invoke<void>("wifi_connect", { ssid, password }),
+  wifiDisconnect: () => invoke<void>("wifi_disconnect"),
+  wifiSetEnabled: (enabled: boolean) => invoke<void>("wifi_set_enabled", { enabled }),
   trayItems: () => invoke<TrayItem[]>("tray_items"),
   trayClick: (id: string, button: "left" | "double" | "right") => invoke<void>("tray_click", { id, button }),
   audioState: () => invoke<AudioState | null>("audio_state"),
@@ -105,5 +119,7 @@ export function windowsForPin(pin: Pin, wins: WinInfo[]): WinInfo[] {
 /** Windows' own quick-settings and notification panels. */
 export const SYSTEM_LINKS = {
   quickSettings: "ms-actioncenter:controlcenter/&showFooter=true",
+  wifiSettings: "ms-settings:network-wifi",
+  locationSettings: "ms-settings:privacy-location",
   notifications: "ms-actioncenter:",
 };

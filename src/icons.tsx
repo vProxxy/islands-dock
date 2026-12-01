@@ -94,6 +94,34 @@ const paths: Record<string, React.ReactNode> = {
       <circle cx="12" cy="19" r="1" />
     </>
   ),
+  "wifi-2": (
+    <>
+      <path d="M5.5 12a10 10 0 0 1 13 0" />
+      <path d="M9 15.5a5 5 0 0 1 6 0" />
+      <circle cx="12" cy="19" r="1" />
+    </>
+  ),
+  "wifi-1": (
+    <>
+      <path d="M9 15.5a5 5 0 0 1 6 0" />
+      <circle cx="12" cy="19" r="1" />
+    </>
+  ),
+  "wifi-off": (
+    <>
+      <path d="M2 8.5a15 15 0 0 1 20 0" opacity="0.35" />
+      <path d="M5.5 12a10 10 0 0 1 13 0" opacity="0.35" />
+      <path d="M9 15.5a5 5 0 0 1 6 0" opacity="0.35" />
+      <circle cx="12" cy="19" r="1" />
+      <line x1="3" y1="3" x2="21" y2="21" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
   volume: (
     <>
       <polygon points="4 9 8 9 13 5 13 19 8 15 4 15" />

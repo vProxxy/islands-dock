@@ -29,8 +29,12 @@ base64 = "0.22"
 [dependencies.windows]
 version = "0.61"
 features = [
+  "Devices_Radios",
   "Foundation",
+  "Foundation_Collections",
   "Media_Control",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_NetworkManagement_WiFi",
   "Storage_Streams",
   "Win32_Foundation",
   "Win32_Graphics_Dwm",

@@ -3,7 +3,17 @@
 // plus a panel that opens above it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, type AudioState, type DownloadItem, type KeyboardState, type SystemStats, type TrayItem } from "./api";
+import {
+  api,
+  SYSTEM_LINKS,
+  type AudioState,
+  type DownloadItem,
+  type KeyboardState,
+  type SystemStats,
+  type TrayItem,
+  type WifiNetwork,
+  type WifiState,
+} from "./api";
 import { Icon } from "./icons";
 import type { Settings } from "./settings";
 
@@ -422,6 +432,184 @@ export function DownloadsPanel({
             <span className="dl-name">{d.name}</span>
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Wi-Fi ----------
+
+/** Wi-Fi status: checked every 10 s, or every 3 s while the picker is open. */
+export function useWifi(open: boolean) {
+  const [wifi, setWifi] = useState<WifiState | null>(null);
+  const refresh = () => api.wifiState().then(setWifi);
+  useInterval(refresh, open ? 3000 : 10000);
+  // Opening the picker asks the adapter for a fresh look around.
+  useEffect(() => {
+    if (open) api.wifiScan().then(() => setTimeout(refresh, 2500));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { wifi, refresh };
+}
+
+/** Which Wi-Fi icon to show for a signal strength (0–100). */
+export function wifiIcon(w: WifiState | null) {
+  if (!w || !w.available) return "wifi";
+  if (!w.enabled || w.connected === null) return "wifi-off";
+  if (w.signal >= 66) return "wifi";
+  if (w.signal >= 33) return "wifi-2";
+  return "wifi-1";
+}
+
+function Bars({ signal }: { signal: number }) {
+  const n = signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1;
+  return (
+    <span className="wifi-bars" aria-label={`Signal ${signal}%`} role="img">
+      {[1, 2, 3, 4].map((i) => (
+        <span key={i} className={i <= n ? "on" : ""} style={{ height: 4 + i * 3 }} />
+      ))}
+    </span>
+  );
+}
+
+export function WifiPanel({ wifi, refresh }: { wifi: WifiState | null; refresh: () => void }) {
+  const [asking, setAsking] = useState<string | null>(null); // network we're asking a password for
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!wifi) return <div className="widget-panel-body muted">Checking Wi-Fi…</div>;
+  if (!wifi.available) {
+    return (
+      <div className="widget-panel-body">
+        <span className="strong">Network</span>
+        <span className="muted small">There's no Wi-Fi adapter on this PC.</span>
+        <button className="pill-btn" onClick={() => api.launch(SYSTEM_LINKS.quickSettings)}>
+          Network &amp; quick settings
+        </button>
+      </div>
+    );
+  }
+
+  const connect = (n: WifiNetwork, pw?: string) => {
+    setError(null);
+    setBusy(n.ssid);
+    api
+      .wifiConnect(n.ssid, pw)
+      .then(() => {
+        setAsking(null);
+        setPassword("");
+        // Joining takes a few seconds; keep checking.
+        setTimeout(refresh, 1500);
+        setTimeout(refresh, 4000);
+      })
+      .catch((e) => setError(String(e)))
+      .finally(() => setTimeout(() => setBusy(null), 4000));
+  };
+  const pick = (n: WifiNetwork) => {
+    if (n.connected) return;
+    if (n.saved || !n.secured) connect(n);
+    else {
+      setAsking(asking === n.ssid ? null : n.ssid);
+      setPassword("");
+      setError(null);
+    }
+  };
+
+  return (
+    <div className="widget-panel-body">
+      <div className="stat-row">
+        <span className="strong">Wi-Fi</span>
+        <label className="wifi-toggle">
+          <span className="sr-only">Wi-Fi on</span>
+          <input
+            type="checkbox"
+            className="s-switch"
+            checked={wifi.enabled}
+            onChange={(e) => api.wifiSetEnabled(e.target.checked).then(() => setTimeout(refresh, 1500))}
+          />
+        </label>
+      </div>
+
+      {wifi.enabled && wifi.problem === "location" && (
+        <div className="wifi-note">
+          <span className="small">Windows only shows nearby networks to apps when location access is on.</span>
+          <button className="pill-btn" onClick={() => api.launch(SYSTEM_LINKS.locationSettings)}>
+            Open location settings
+          </button>
+        </div>
+      )}
+
+      {wifi.enabled && (
+        <div className="wifi-list">
+          {wifi.networks.length === 0 && !wifi.problem && <span className="muted small">Looking for networks…</span>}
+          {wifi.networks.map((n) => (
+            <div key={n.ssid} className={"wifi-row" + (n.connected ? " connected" : "")}>
+              <button className="wifi-net" onClick={() => pick(n)} aria-expanded={asking === n.ssid}>
+                <Bars signal={n.signal} />
+                <span className="wifi-name">
+                  <span>{n.ssid}</span>
+                  <span className="muted small">
+                    {n.connected ? "Connected" : busy === n.ssid ? "Connecting…" : n.saved ? "Saved" : n.secured ? "Secured" : "Open"}
+                  </span>
+                </span>
+                {n.secured && <Icon name="lock" />}
+              </button>
+              {n.connected && (
+                <button
+                  className="pill-btn"
+                  onClick={() =>
+                    api
+                      .wifiDisconnect()
+                      .then(() => setTimeout(refresh, 1200))
+                      .catch((e) => setError(String(e)))
+                  }
+                >
+                  Disconnect
+                </button>
+              )}
+              {asking === n.ssid && (
+                <form
+                  className="wifi-pass"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (password) connect(n, password);
+                  }}
+                >
+                  <label className="sr-only" htmlFor="wifi-pw">
+                    Password for {n.ssid}
+                  </label>
+                  <input
+                    id="wifi-pw"
+                    type="password"
+                    autoFocus
+                    value={password}
+                    placeholder="Password"
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button className="pill-btn accent" type="submit" disabled={!password}>
+                    Connect
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {error && <span className="wifi-error small">{error}</span>}
+
+      <div className="stat-row">
+        <button
+          className="pill-btn"
+          onClick={() => {
+            api.wifiScan().then(() => setTimeout(refresh, 2500));
+          }}
+        >
+          Refresh
+        </button>
+        <button className="pill-btn" onClick={() => api.launch(SYSTEM_LINKS.wifiSettings)}>
+          Network settings
+        </button>
       </div>
     </div>
   );

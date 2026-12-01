@@ -6,6 +6,7 @@ mod settings;
 mod system;
 mod taskbar;
 mod tray;
+mod wifi;
 
 use serde::Deserialize;
 use settings::Settings;
@@ -370,6 +371,11 @@ pub fn run() {
             audio::set_app_volume,
             tray::tray_items,
             tray::tray_click,
+            wifi::wifi_state,
+            wifi::wifi_scan,
+            wifi::wifi_connect,
+            wifi::wifi_disconnect,
+            wifi::wifi_set_enabled,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

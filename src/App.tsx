@@ -24,6 +24,9 @@ import {
   TrayPanel,
   useAudio,
   useTray,
+  useWifi,
+  WifiPanel,
+  wifiIcon,
   useStats,
   useWeather,
   WeatherPanel,
@@ -32,7 +35,7 @@ import {
 } from "./extras";
 
 /** Which panel is open above the dock. Widgets use "widget:<id>". */
-type Panel = null | "launcher" | "music" | "menu" | "appmenu" | "previews" | "sound" | "tray" | `widget:${WidgetId}`;
+type Panel = null | "launcher" | "music" | "menu" | "appmenu" | "previews" | "sound" | "tray" | "wifi" | `widget:${WidgetId}`;
 
 // ---------- small hooks ----------
 
@@ -430,6 +433,7 @@ function useClockText(now: Date, s: Settings) {
 const PANEL_W: Partial<Record<string, number>> = {
   appmenu: 280,
   sound: 400,
+  wifi: 380,
   music: 460,
   "widget:downloads": 440,
   "widget:weather": 380,
@@ -462,6 +466,7 @@ export default function App() {
   const { stats, history } = useStats(settings.widgetCpu || settings.widgetRam || settings.widgetStorage);
   const { audio, refresh: refreshAudio, setAudio } = useAudio(panel === "sound");
   const trayItems = useTray(settings.trayIcons);
+  const { wifi, refresh: refreshWifi } = useWifi(panel === "wifi");
 
   // Load pinned apps, and reload whenever the settings window changes them.
   useEffect(() => {
@@ -795,8 +800,12 @@ export default function App() {
           >
             <Icon name="chevron" />
           </button>
-          <button className="sys-btn" aria-label="Network and Wi-Fi" onClick={() => api.launch(SYSTEM_LINKS.quickSettings)}>
-            <Icon name="wifi" />
+          <button
+            className={"sys-btn" + (panel === "wifi" ? " on" : "")}
+            aria-label={wifi?.connected ? `Wi-Fi: ${wifi.connected}, ${wifi.signal}% signal` : "Wi-Fi"}
+            onClick={(e) => openPanel(panel === "wifi" ? null : "wifi", e.currentTarget)}
+          >
+            <Icon name={wifiIcon(wifi)} />
           </button>
           <button
             className={"sys-btn" + (panel === "sound" ? " on" : "")}
@@ -941,6 +950,12 @@ export default function App() {
         onLeave={onAppLeave}
         close={closePanel}
       />
+    );
+  } else if (panel === "wifi") {
+    panelEl = (
+      <div className="panel anchored widget-panel island" role="dialog" aria-label="Wi-Fi" style={anchoredStyle("wifi")}>
+        <WifiPanel wifi={wifi} refresh={refreshWifi} />
+      </div>
     );
   } else if (panel === "tray") {
     panelEl = (

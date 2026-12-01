@@ -191,7 +191,7 @@
   --contrast-bg: rgba(255, 255, 255, 0.85);
   --contrast-fg: #5a2340;
   --contrast-sub: #8a4a66;
-  --panel: rgba(90, 30, 60, 0.88);
+  --panel: rgba(90, 30, 60, 0.95);
   --glass-sheen: linear-gradient(180deg, rgba(255, 220, 200, 0.22), rgba(255, 255, 255, 0.02) 55%);
   --text-shadow: 0 1px 2px rgba(60, 10, 30, 0.45);
 }
@@ -207,7 +207,7 @@
   --contrast-bg: rgba(234, 255, 251, 0.9);
   --contrast-fg: #12324a;
   --contrast-sub: #3d6a74;
-  --panel: rgba(14, 40, 56, 0.88);
+  --panel: rgba(14, 40, 56, 0.95);
   --glass-sheen: linear-gradient(180deg, rgba(160, 255, 230, 0.16), rgba(255, 255, 255, 0.02) 55%);
   --text-shadow: 0 1px 2px rgba(0, 20, 30, 0.5);
 }
@@ -238,7 +238,7 @@
   --contrast-bg: rgba(255, 255, 255, 0.82);
   --contrast-fg: #121826;
   --contrast-sub: #3f4757;
-  --panel: rgba(22, 28, 44, 0.86);
+  --panel: rgba(22, 28, 44, 0.95);
   --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 55%);
   --text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
@@ -1242,6 +1242,122 @@ textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Wi-Fi picker */
+.wifi-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 340px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--island-2) transparent;
+}
+.wifi-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 16px;
+}
+.wifi-row.connected {
+  background: var(--island-2);
+}
+.wifi-net {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+}
+.wifi-row:not(.connected) .wifi-net:hover {
+  background: var(--island-2);
+}
+.wifi-net .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+.wifi-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 14px;
+}
+.wifi-name > span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wifi-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 20px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+.wifi-bars span {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--island-2);
+}
+.wifi-row.connected .wifi-bars span {
+  background: var(--island);
+}
+.wifi-bars span.on,
+.wifi-row.connected .wifi-bars span.on {
+  background: var(--accent);
+}
+.wifi-pass {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 8px;
+  padding: 0 6px 6px;
+}
+.wifi-pass input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  outline: none;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  user-select: text;
+}
+.pill-btn.accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.pill-btn:disabled {
+  opacity: 0.5;
+}
+.wifi-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--island-2);
+}
+.wifi-error {
+  color: var(--accent);
+}
+.wifi-toggle {
+  display: flex;
 }
 
 /* tray icons */
