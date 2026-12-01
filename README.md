@@ -37,7 +37,12 @@ From 0.9.0 on, the dock **updates itself**: when a new release comes out, a card
 - **Launcher** — search every installed app (Store apps too), Windows settings pages and your
   files, pin from it, plus lock / sleep / restart / shut down.
 - **Game library** — your Steam, Epic, Ubisoft, EA and Battle.net games with cover art, most
-  recently played first, one click to play.
+  recently played first, one click to play. Hours played and last played on every tile, store
+  filters, favourites, hidden games, and any other game added by hand. Right-click a game to open
+  its install folder or store page.
+- **Companion apps** — per game, apps to open while you play (run as admin if they need it, closed
+  again afterwards) and apps to close to free memory (opened again afterwards). They kick in
+  whenever the game is full screen, however you launched it.
 - **Gaming mode** — during full-screen games, a click-through pill in a corner shows the game,
   GPU temperature and load, CPU, RAM, the time, and how many apps wanted you while you played.
 - **Now playing** — whatever Windows' media controls see (Spotify, browsers…), with album art on a

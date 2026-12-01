@@ -6,7 +6,8 @@
 use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
 use nvml_wrapper::Nvml;
 use serde::Serialize;
-use std::sync::{Mutex, OnceLock};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{Emitter, Manager, PhysicalPosition, WebviewWindow};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -83,20 +84,187 @@ fn place_pill(pill: &WebviewWindow, corner: &str) {
     let _ = pill.set_position(PhysicalPosition::new(x, y));
 }
 
-/// Watches for full-screen games once a second and shows/hides the pill.
+/// One play session: from the moment a full-screen game shows up until its process exits
+/// (alt-tabbing out doesn't end it).
+struct Session {
+    exe: String,
+    /// The library game it belongs to, if any.
+    id: Option<String>,
+    name: String,
+    started: std::time::Instant,
+    /// Companion apps to close when the game ends.
+    launched: Arc<Mutex<Vec<Launched>>>,
+    /// Apps closed for the game, to open again afterwards.
+    closed: Arc<Mutex<Vec<String>>>,
+}
+
+struct Launched {
+    pid: Option<u32>,
+    /// The program a shortcut points at, and which copies of it were already running.
+    target: Option<String>,
+    before: HashSet<u32>,
+}
+
+/// The exe a companion path really runs (a shortcut's target), if we can tell.
+fn target_exe(path: &str) -> Option<String> {
+    let lower = path.to_lowercase();
+    if lower.ends_with(".exe") {
+        Some(path.to_string())
+    } else if lower.ends_with(".lnk") {
+        crate::apps::shortcut_target(path).filter(|t| t.to_lowercase().ends_with(".exe"))
+    } else {
+        None
+    }
+}
+
+fn start_session(app: &tauri::AppHandle, exe: &str) -> Session {
+    let game = crate::games::game_for_exe(&crate::games::all_games(app), exe);
+    let name = game.as_ref().map(|g| g.name.clone()).unwrap_or_else(|| crate::system::app_name(exe.to_string()));
+    let id = game.map(|g| g.id);
+    crate::log(&format!("game session: {name} started ({exe}, id {id:?})"));
+    let session = Session {
+        exe: exe.to_string(),
+        id: id.clone(),
+        name: name.clone(),
+        started: std::time::Instant::now(),
+        launched: Arc::new(Mutex::new(Vec::new())),
+        closed: Arc::new(Mutex::new(Vec::new())),
+    };
+    let prefs = id.and_then(|id| crate::gamedata::data(app).prefs.get(&id).cloned()).unwrap_or_default();
+    if prefs.open.is_empty() && prefs.close.is_empty() {
+        return session;
+    }
+    let (launched, closed, app) = (session.launched.clone(), session.closed.clone(), app.clone());
+    let game_window = unsafe { GetForegroundWindow() }.0 as isize;
+    // Its own thread: an admin app waits on Windows' permission prompt.
+    std::thread::spawn(move || {
+        use crate::gamedata::{kill, pids_of, processes, start, with_descendants};
+        let procs = processes();
+        let mut closed_names = Vec::new();
+        for b in &prefs.close {
+            let pids = pids_of(&procs, &b.path);
+            if pids.is_empty() {
+                continue;
+            }
+            let n = kill(&with_descendants(&procs, &pids));
+            crate::log(&format!("game session: closed {} ({n} process(es))", b.name));
+            if n > 0 {
+                closed_names.push(b.name.clone());
+                if b.reopen {
+                    closed.lock().unwrap().push(b.path.clone());
+                }
+            }
+        }
+        let mut opened_names = Vec::new();
+        for c in &prefs.open {
+            let target = target_exe(&c.path);
+            let before = target.as_deref().map(|t| pids_of(&procs, t)).unwrap_or_default();
+            if !before.is_empty() {
+                crate::log(&format!("game session: {} already running", c.name));
+                continue;
+            }
+            match start(&c.path, c.admin, true) {
+                Ok(pid) => {
+                    opened_names.push(c.name.clone());
+                    if c.close_after && !c.admin {
+                        launched.lock().unwrap().push(Launched { pid, target, before });
+                    }
+                }
+                Err(e) => crate::log(&format!("game session: {e}")),
+            }
+        }
+        // Some apps grab the front anyway: give it back to the game.
+        if !opened_names.is_empty() {
+            std::thread::sleep(Duration::from_millis(1500));
+            let now_front = unsafe { GetForegroundWindow() }.0 as isize;
+            if game_window != 0 && now_front != game_window {
+                crate::apps::focus_window(game_window);
+            }
+        }
+        let mut parts = vec![name];
+        if !opened_names.is_empty() {
+            parts.push(format!("opened {}", opened_names.join(", ")));
+        }
+        if !closed_names.is_empty() {
+            parts.push(format!("closed {}", closed_names.join(", ")));
+        }
+        if parts.len() > 1 {
+            let msg = parts.join(" · ");
+            crate::log(&format!("game session: {msg}"));
+            let _ = app.emit("game-companions", msg);
+        }
+    });
+    session
+}
+
+fn end_session(app: &tauri::AppHandle, s: Session) {
+    use crate::gamedata::{kill, pids_of, processes, start, with_descendants};
+    let secs = s.started.elapsed().as_secs();
+    crate::log(&format!("game session: {} ended after {} min", s.name, secs / 60));
+    if let Some(id) = &s.id {
+        crate::gamedata::update(app, |d| {
+            let p = d.played.entry(id.clone()).or_default();
+            p.seconds += secs;
+            p.last = crate::gamedata::now();
+        });
+    }
+    let procs = processes();
+    for l in s.launched.lock().unwrap().iter() {
+        let mut roots: HashSet<u32> = l.pid.into_iter().collect();
+        if let Some(t) = &l.target {
+            roots.extend(pids_of(&procs, t).difference(&l.before));
+        }
+        let n = kill(&with_descendants(&procs, &roots));
+        crate::log(&format!("game session: closed a companion ({n} process(es))"));
+    }
+    for path in s.closed.lock().unwrap().iter() {
+        if let Err(e) = start(path, false, false) {
+            crate::log(&format!("game session: reopen failed: {e}"));
+        }
+    }
+    let _ = app.emit("games-changed", ());
+}
+
+/// Watches for full-screen games once a second: tracks play sessions (playtime, companion
+/// apps) and shows/hides the pill.
 pub fn start(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut last: Option<String> = None;
+        let mut session: Option<Session> = None;
+        let mut tick: u64 = 0;
         loop {
             std::thread::sleep(Duration::from_millis(1000));
+            tick += 1;
             let s = crate::settings::current();
-            let game = if s.game_pill { unsafe { fullscreen_game() } } else { None };
+            let fullscreen = unsafe { fullscreen_game() };
+
+            match (&fullscreen, &session) {
+                (Some(exe), None) => session = Some(start_session(&app, exe)),
+                (None, Some(cur)) if tick % 3 == 0 => {
+                    if crate::gamedata::pids_of(&crate::gamedata::processes(), &cur.exe).is_empty() {
+                        if let Some(done) = session.take() {
+                            end_session(&app, done);
+                        }
+                    }
+                }
+                _ => {}
+            }
+
+            let game = if s.game_pill { fullscreen } else { None };
             if game == last {
                 continue;
             }
             last = game.clone();
             let state = match &game {
-                Some(exe) => GameModeState { active: true, name: crate::system::app_name(exe.clone()), exe: exe.clone() },
+                Some(exe) => GameModeState {
+                    active: true,
+                    name: session
+                        .as_ref()
+                        .filter(|x| x.exe.eq_ignore_ascii_case(exe))
+                        .map(|x| x.name.clone())
+                        .unwrap_or_else(|| crate::system::app_name(exe.clone())),
+                    exe: exe.clone(),
+                },
                 None => GameModeState::default(),
             };
             *STATE.lock().unwrap() = Some(state.clone());

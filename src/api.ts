@@ -57,7 +57,17 @@ export type Game = {
   artUrl: string | null;
   icon: string | null;
   lastPlayed: number;
+  /** The folder it's installed in. */
+  dir: string | null;
+  /** Minutes played (Steam's count, or what the dock has seen). */
+  minutes: number;
 };
+/** An app opened while a game runs. */
+export type Companion = { path: string; name: string; admin: boolean; closeAfter: boolean };
+/** An app closed while a game runs. */
+export type Blocker = { path: string; name: string; reopen: boolean };
+export type GamePrefs = { favourite: boolean; hidden: boolean; open: Companion[]; close: Blocker[] };
+export type RunningApp = { path: string; name: string; mb: number };
 export type GameModeState = { active: boolean; name: string; exe: string };
 export type GpuStats = { name: string; temp: number; load: number; memUsed: number; memTotal: number; power: number };
 export type PowerAction = "lock" | "sleep" | "restart" | "shutdown" | "signout";
@@ -135,6 +145,12 @@ export const api = {
   power: (action: PowerAction) => invoke<void>("power", { action }),
   logMessage: (message: string) => invoke<void>("log_message", { message }),
   listGames: () => invoke<Game[]>("list_games"),
+  gamePrefs: () => invoke<Record<string, GamePrefs>>("game_prefs"),
+  setGamePrefs: (id: string, prefs: GamePrefs) => invoke<Record<string, GamePrefs>>("set_game_prefs", { id, prefs }),
+  addManualGame: () => invoke<string | null>("add_manual_game"),
+  removeManualGame: (id: string) => invoke<void>("remove_manual_game", { id }),
+  pickCompanion: () => invoke<{ path: string; name: string } | null>("pick_companion"),
+  runningApps: () => invoke<RunningApp[]>("running_apps"),
   gameModeState: () => invoke<GameModeState>("game_mode_state"),
   gpuStats: () => invoke<GpuStats | null>("gpu_stats"),
   wifiState: () => invoke<WifiState>("wifi_state"),

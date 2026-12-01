@@ -927,6 +927,315 @@ textarea {
   color: var(--muted);
   padding: 0 4px;
   margin-top: -4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-tile.menu-open .game-cover {
+  box-shadow: 0 0 0 3px var(--accent), 0 14px 30px rgba(0, 0, 0, 0.4);
+}
+
+/* library extras: add button, store chips, sections */
+.games-panel {
+  position: absolute;
+}
+.games-add {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--island-2);
+  font-size: 13px;
+}
+.games-add .icon {
+  width: 16px;
+  height: 16px;
+}
+.games-add:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.games-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;
+}
+.games-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--island-2);
+  color: var(--text);
+}
+.games-chip:hover {
+  outline: 1px solid var(--accent);
+}
+.games-chip.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.games-chip.quiet {
+  margin-left: auto;
+  background: transparent;
+  color: var(--muted);
+}
+.games-chip.quiet.on {
+  background: var(--island-2);
+  color: var(--text);
+}
+.games-chip .icon {
+  width: 14px;
+  height: 14px;
+}
+.games-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--island-2) transparent;
+}
+.games-scroll .games-grid {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.games-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.games-section .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+/* right-click menu on a game */
+.game-menu {
+  position: absolute;
+  z-index: 5;
+  width: 240px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--island);
+  box-shadow: inset 0 0 0 1px var(--island-2), 0 18px 40px var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.game-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  color: var(--text);
+}
+.game-menu-item .icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+.game-menu-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--accent);
+}
+
+/* companion apps editor */
+.companions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  flex: 1 1 auto;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+}
+.companions-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.companions-back {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--island-2);
+}
+.companions-back .icon {
+  width: 18px;
+  height: 18px;
+}
+.companions-cover {
+  width: 44px;
+  flex: 0 0 auto;
+}
+.companions-cover .game-cover {
+  box-shadow: none;
+  border-radius: 8px;
+}
+.companions-cover .game-cover-blank span,
+.companions-cover .game-cover-blank .icon {
+  display: none;
+}
+.companions-cover .game-cover-blank img {
+  width: 28px;
+  height: 28px;
+}
+.companions-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.companions-name {
+  font-size: 18px;
+  font-weight: 600;
+}
+.companions-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--island-2) transparent;
+}
+.companions-body .games-section {
+  margin: 10px 0 2px;
+}
+.companion-row,
+.companion-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 14px;
+  background: var(--island-2);
+  font-size: 14px;
+  text-align: left;
+}
+.companion-pick {
+  background: transparent;
+}
+.companion-pick:hover {
+  background: var(--island-2);
+}
+.companion-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+}
+.companion-icon.blank {
+  background: var(--island);
+}
+.companion-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.companion-tag {
+  flex: 0 0 auto;
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--island);
+  color: var(--muted);
+}
+.companion-tag:hover {
+  color: var(--text);
+}
+.companion-tag.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.companion-tag.disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.companion-remove {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.companion-remove:hover {
+  color: var(--accent);
+}
+.companion-remove .icon {
+  width: 14px;
+  height: 14px;
+}
+.companion-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--island-2);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+.companion-add:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.companion-add .icon {
+  width: 16px;
+  height: 16px;
+}
+.companion-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--island-2);
+}
+.companion-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px 6px;
+}
+.companions-note {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* the companion notice in the stats pill */
+.pill-note {
+  gap: 10px;
+  font-size: 14px;
+}
+.pill-note-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
 }
 
 /* in-game stats pill (its own window) */
