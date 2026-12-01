@@ -3,6 +3,7 @@ mod audio;
 mod icons;
 mod media;
 mod settings;
+mod shellapps;
 mod system;
 mod taskbar;
 mod tray;
@@ -292,7 +293,9 @@ fn click_through_loop(app: tauri::AppHandle) {
                 let _ = app.emit("dock-hidden", hidden);
             }
 
-            let want_ignore = !panel_open && (hidden || !over_island);
+            // Panels are islands too (their rects are sent with the rest), so even with one
+            // open, clicks anywhere else go through to the app underneath.
+            let want_ignore = hidden || !over_island;
             if ignoring != Some(want_ignore) {
                 let _ = win.set_ignore_cursor_events(want_ignore);
                 ignoring = Some(want_ignore);
@@ -317,6 +320,9 @@ pub fn run() {
             tauri::async_runtime::spawn(open_settings(app.clone()));
         }))
         .plugin(tauri_plugin_opener::init())
+        // Updates come from the latest GitHub release, signed with our key (see scripts/release.ps1).
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(DockState::default())
         .setup(|app| {
             // Any crash in a background thread gets written to dock.log instead of vanishing.
@@ -376,6 +382,10 @@ pub fn run() {
             wifi::wifi_connect,
             wifi::wifi_disconnect,
             wifi::wifi_set_enabled,
+            shellapps::pin_from_app,
+            shellapps::jump_list,
+            shellapps::open_with,
+            shellapps::power,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

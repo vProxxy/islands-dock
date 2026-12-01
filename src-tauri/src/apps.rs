@@ -291,6 +291,8 @@ pub fn minimize_window(hwnd: isize) {
 pub struct StartApp {
     pub name: String,
     pub target: String,
+    /// The app's ID in Windows' "All apps" list (for pinning); missing for plain shortcuts.
+    pub aumid: Option<String>,
 }
 
 fn collect_lnks(dir: &Path, out: &mut Vec<StartApp>) {
@@ -305,14 +307,21 @@ fn collect_lnks(dir: &Path, out: &mut Vec<StartApp>) {
             if lower.contains("uninstall") || lower.contains("readme") || lower.contains("help") {
                 continue;
             }
-            out.push(StartApp { name, target: p.to_string_lossy().to_string() });
+            out.push(StartApp { name, target: p.to_string_lossy().to_string(), aumid: None });
         }
     }
 }
 
-/// Everything in the Start menu's Programs folders, alphabetical, one entry per name.
+/// Every installed app, alphabetical: Windows' "All apps" list (which includes Microsoft Store
+/// apps), falling back to the Start menu's shortcut folders if that can't be read.
 #[tauri::command]
-pub fn list_start_apps() -> Vec<StartApp> {
+pub async fn list_start_apps() -> Vec<StartApp> {
+    if let Some(all) = crate::shellapps::list_all_apps().filter(|a| !a.is_empty()) {
+        return all
+            .into_iter()
+            .map(|a| StartApp { name: a.name, target: a.target, aumid: Some(a.aumid) })
+            .collect();
+    }
     let mut out = Vec::new();
     for var in ["ProgramData", "APPDATA"] {
         if let Ok(base) = std::env::var(var) {

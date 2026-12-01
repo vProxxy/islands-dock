@@ -32,7 +32,9 @@ export type NowPlaying = {
   duration: number;
 };
 
-export type StartApp = { name: string; target: string };
+export type StartApp = { name: string; target: string; aumid?: string | null };
+export type JumpItem = { name: string; path: string };
+export type PowerAction = "lock" | "sleep" | "restart" | "shutdown" | "signout";
 
 export type KeyboardState = { current: number; layouts: { id: number; tag: string }[] };
 export type AudioState = { volume: number; muted: boolean; apps: { exe: string; volume: number; muted: boolean }[] };
@@ -87,6 +89,11 @@ export const api = {
   saveNote: (text: string) => invoke<void>("save_note", { text }),
   showThumbnails: (slots: ThumbSlot[]) => invoke<void>("show_thumbnails", { slots }),
   hideThumbnails: () => invoke<void>("hide_thumbnails"),
+  pinFromApp: (name: string, aumid: string) => invoke<Pin>("pin_from_app", { name, aumid }),
+  jumpList: (aumid?: string, exe?: string) => invoke<JumpItem[]>("jump_list", { aumid, exe }),
+  openWith: (exe: string | undefined, path: string) => invoke<void>("open_with", { exe, path }),
+  power: (action: PowerAction) => invoke<void>("power", { action }),
+  logMessage: (message: string) => invoke<void>("log_message", { message }),
   wifiState: () => invoke<WifiState>("wifi_state"),
   wifiScan: () => invoke<void>("wifi_scan"),
   wifiConnect: (ssid: string, password?: string) => invoke<void>("wifi_connect", { ssid, password }),

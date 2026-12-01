@@ -11,6 +11,8 @@ use tauri::Manager;
 pub struct Settings {
     // Behaviour
     pub launch_at_startup: bool,
+    /// Check GitHub for new versions (on start and every few hours).
+    pub auto_update: bool,
     pub replace_taskbar: bool,
     pub hide_in_fullscreen: bool,
     /// Slide the dock away until the mouse touches the bottom edge.
@@ -65,6 +67,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             launch_at_startup: true,
+            auto_update: true,
             replace_taskbar: true,
             hide_in_fullscreen: true,
             auto_hide: false,

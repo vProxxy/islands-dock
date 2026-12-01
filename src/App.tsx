@@ -7,11 +7,14 @@ import {
   windowsForPin,
   SYSTEM_LINKS,
   type HitRect,
+  type JumpItem,
   type NowPlaying,
   type Pin,
+  type PowerAction,
   type StartApp,
   type WinInfo,
 } from "./api";
+import { installUpdate, useUpdate } from "./updates";
 import { Icon } from "./icons";
 import {
   CalendarPanel,
@@ -35,7 +38,20 @@ import {
 } from "./extras";
 
 /** Which panel is open above the dock. Widgets use "widget:<id>". */
-type Panel = null | "launcher" | "music" | "menu" | "appmenu" | "previews" | "sound" | "tray" | "wifi" | `widget:${WidgetId}`;
+type Panel =
+  | null
+  | "launcher"
+  | "music"
+  | "menu"
+  | "appmenu"
+  | "previews"
+  | "sound"
+  | "tray"
+  | "wifi"
+  | "update"
+  | `widget:${WidgetId}`;
+
+const DISMISSED_UPDATE_KEY = "islands-dismissed-update";
 
 // ---------- small hooks ----------
 
@@ -97,6 +113,8 @@ type DockEntry = {
   launchTarget?: string;
   pinIndex?: number; // set for pinned apps
   exe?: string; // set for running, unpinned apps
+  aumid?: string; // the app's Windows ID, when the pin has one (for jump lists)
+  programPath?: string; // the app's exe, when known (opens jump-list items with it)
 };
 
 type DockButtonProps = {
@@ -219,18 +237,65 @@ function MusicPanel({ np, art, spin, style }: { np: NowPlaying; art: string | nu
   );
 }
 
+const POWER: { action: PowerAction; label: string; icon: string; confirm?: boolean }[] = [
+  { action: "lock", label: "Lock", icon: "lock" },
+  { action: "sleep", label: "Sleep", icon: "moon" },
+  { action: "signout", label: "Sign out", icon: "signout", confirm: true },
+  { action: "restart", label: "Restart", icon: "restart", confirm: true },
+  { action: "shutdown", label: "Shut down", icon: "power", confirm: true },
+];
+
+/** Lock / sleep / sign out / restart / shut down. The last three need a second click. */
+function PowerRow({ close }: { close: () => void }) {
+  const [armed, setArmed] = useState<PowerAction | null>(null);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(null), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  return (
+    <div className="power-row">
+      {armed && <span className="power-hint">Click again to {POWER.find((p) => p.action === armed)!.label.toLowerCase()}</span>}
+      {POWER.map((p) => (
+        <button
+          key={p.action}
+          className={"power-btn" + (armed === p.action ? " armed" : "")}
+          aria-label={armed === p.action ? `Confirm ${p.label}` : p.label}
+          title={p.label}
+          onClick={() => {
+            if (p.confirm && armed !== p.action) {
+              setArmed(p.action);
+              return;
+            }
+            close();
+            api.power(p.action);
+          }}
+        >
+          <Icon name={p.icon} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function LauncherPanel({
   icons,
   wantIcons,
   close,
+  pinnedNames,
+  onPin,
 }: {
   icons: Record<string, string>;
   wantIcons: (t: string[]) => void;
   close: () => void;
+  pinnedNames: Set<string>;
+  onPin: (a: StartApp) => void;
 }) {
   const [apps, setApps] = useState<StartApp[]>([]);
   const [q, setQ] = useState("");
+  const [menu, setMenu] = useState<{ app: StartApp; x: number; y: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.listStartApps().then(setApps);
@@ -254,7 +319,15 @@ function LauncherPanel({
   };
 
   return (
-    <div className="panel launcher-panel island" role="dialog" aria-label="Launcher">
+    <div
+      ref={panelRef}
+      className="panel launcher-panel island"
+      role="dialog"
+      aria-label="Launcher"
+      onMouseDown={(e) => {
+        if (menu && !(e.target as HTMLElement).closest(".launcher-menu")) setMenu(null);
+      }}
+    >
       <label className="search">
         <Icon name="search" />
         <span className="sr-only">Search apps</span>
@@ -291,12 +364,52 @@ function LauncherPanel({
         }}
       >
         {shown.map((a) => (
-          <button key={a.target} className="launcher-app" onClick={() => open(a)} title={a.name}>
+          <button
+            key={a.target}
+            className="launcher-app"
+            onClick={() => open(a)}
+            title={a.name}
+            onPointerDown={(e) => {
+              if (e.button !== 2) return;
+              const box = panelRef.current!.getBoundingClientRect();
+              setMenu({ app: a, x: e.clientX - box.left, y: e.clientY - box.top });
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+          >
             <AppIcon name={a.name} src={icons[a.target]} size={52} />
             <span className="launcher-name">{a.name}</span>
           </button>
         ))}
       </div>
+      <PowerRow close={close} />
+      {menu && (
+        <div className="launcher-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+          <button
+            className="menu-item"
+            role="menuitem"
+            onClick={() => {
+              open(menu.app);
+              setMenu(null);
+            }}
+          >
+            Open
+          </button>
+          {pinnedNames.has(menu.app.name.toLowerCase()) ? (
+            <span className="menu-item muted">Already on the dock</span>
+          ) : (
+            <button
+              className="menu-item"
+              role="menuitem"
+              onClick={() => {
+                onPin(menu.app);
+                setMenu(null);
+              }}
+            >
+              Pin to dock
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -434,6 +547,7 @@ const PANEL_W: Partial<Record<string, number>> = {
   appmenu: 280,
   sound: 400,
   wifi: 380,
+  update: 380,
   music: 460,
   "widget:downloads": 440,
   "widget:weather": 380,
@@ -466,6 +580,9 @@ export default function App() {
   const { stats, history } = useStats(settings.widgetCpu || settings.widgetRam || settings.widgetStorage);
   const { audio, refresh: refreshAudio, setAudio } = useAudio(panel === "sound");
   const trayItems = useTray(settings.trayIcons);
+  const update = useUpdate(settings.autoUpdate);
+  const [updating, setUpdating] = useState(false);
+  const [jump, setJump] = useState<JumpItem[]>([]);
   const { wifi, refresh: refreshWifi } = useWifi(panel === "wifi");
 
   // Load pinned apps, and reload whenever the settings window changes them.
@@ -553,7 +670,16 @@ export default function App() {
     const pinned: DockEntry[] = pins.map((p, i) => {
       const ws = windowsForPin(p, wins);
       ws.forEach((w) => claimed.add(w.hwnd));
-      return { key: "pin:" + p.name, name: p.name, icon: p.target && icons[p.target], windows: ws, launchTarget: p.target, pinIndex: i };
+      return {
+        key: "pin:" + p.name,
+        name: p.name,
+        icon: p.target && icons[p.target],
+        windows: ws,
+        launchTarget: p.target,
+        pinIndex: i,
+        aumid: p.aumid,
+        programPath: ws[0]?.exe || (p.exe && !p.exe.includes("%") ? p.exe : undefined),
+      };
     });
     const groups = new Map<string, WinInfo[]>();
     for (const w of settings.showRunningApps ? wins : []) {
@@ -568,6 +694,7 @@ export default function App() {
       windows: ws,
       launchTarget: ws[0].exe,
       exe: ws[0].exe,
+      programPath: ws[0].exe,
     }));
     return { pinned, others };
   }, [pins, wins, icons, names, settings.showRunningApps]);
@@ -584,11 +711,49 @@ export default function App() {
     });
   }, [entries.others, names, want]);
 
+  // When a new version turns up, pop the update card up above the + button (once per version).
+  useEffect(() => {
+    if (!update || panelRef.current) return;
+    let dismissed: string | null = null;
+    try {
+      dismissed = localStorage.getItem(DISMISSED_UPDATE_KEY);
+    } catch {
+      /* storage unavailable: just show it */
+    }
+    if (dismissed === update.version) return;
+    openPanel("update", document.querySelector<HTMLElement>(".launcher-btn"), false);
+  }, [update]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startUpdate = () => {
+    if (!update) return;
+    setUpdating(true);
+    installUpdate(update).catch((e) => {
+      setUpdating(false);
+      api.logMessage(`update failed: ${e}`);
+    });
+  };
+
+  // Jump list (recent files) for the app whose right-click menu is open.
+  useEffect(() => {
+    setJump([]);
+    if (panel !== "appmenu" || !menuEntry) return;
+    const e = menuEntry;
+    api.jumpList(e.aumid, e.programPath).then((items) => {
+      setJump(items);
+      want(items.map((i) => i.path));
+    });
+  }, [panel, menuKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ----- pinning -----
   const savePins = useCallback((next: Pin[]) => {
     setPins(next);
     api.savePins(next);
   }, []);
+  const pinFromLauncher = async (a: StartApp) => {
+    const pin = a.aumid ? await api.pinFromApp(a.name, a.aumid) : await api.pinFromShortcut(a.target);
+    savePins([...pinsRef.current, pin]);
+    want([pin.target]);
+  };
   const unpin = (e: DockEntry) => savePins(pins.filter((_, i) => i !== e.pinIndex));
   const pinRunning = (e: DockEntry) => {
     if (!e.exe) return;
@@ -739,6 +904,7 @@ export default function App() {
         onContextMenu={(e) => e.preventDefault()}
       >
         <Icon name={panel === "launcher" ? "close" : "plus"} />
+        {update && panel !== "launcher" && <span className="update-dot" aria-label="Update available" />}
       </button>
       <div
         ref={mag.ref}
@@ -849,13 +1015,31 @@ export default function App() {
   // ----- panels -----
   let panelEl: React.ReactNode = null;
   if (panel === "launcher") {
-    panelEl = <LauncherPanel icons={icons} wantIcons={want} close={closePanel} />;
+    panelEl = (
+      <LauncherPanel
+        icons={icons}
+        wantIcons={want}
+        close={closePanel}
+        pinnedNames={new Set(pins.map((p) => p.name.toLowerCase()))}
+        onPin={pinFromLauncher}
+      />
+    );
   } else if (panel === "music" && np) {
     panelEl = <MusicPanel np={np} art={art} spin={spin} style={anchoredStyle("music")} />;
   } else if (panel === "menu") {
     panelEl = (
       <div className="panel menu-panel island" role="menu" aria-label="Dock menu">
         <span className="menu-title">Islands Dock</span>
+        {update && (
+          <button
+            className="menu-item update-item"
+            role="menuitem"
+            disabled={updating}
+            onClick={startUpdate}
+          >
+            {updating ? `Updating to ${update.version}…` : `Update to ${update.version}`}
+          </button>
+        )}
         <button
           className="menu-item"
           role="menuitem"
@@ -876,6 +1060,27 @@ export default function App() {
     panelEl = (
       <div className="panel anchored menu-panel island" role="menu" aria-label={`${e.name} options`} style={anchoredStyle("appmenu")}>
         <span className="menu-title">{e.name}</span>
+        {jump.length > 0 && (
+          <>
+            <span className="menu-subtitle">Recent</span>
+            {jump.map((j) => (
+              <button
+                key={j.path}
+                className="menu-item small-item jump-item"
+                role="menuitem"
+                title={j.path}
+                onClick={() => {
+                  api.openWith(e.programPath, j.path);
+                  openPanel(null);
+                }}
+              >
+                {icons[j.path] ? <img src={icons[j.path]} alt="" /> : <span className="jump-blank" />}
+                <span>{j.name}</span>
+              </button>
+            ))}
+            <span className="menu-sep" />
+          </>
+        )}
         {e.windows.length > 1 &&
           e.windows.map((w) => (
             <button
@@ -950,6 +1155,49 @@ export default function App() {
         onLeave={onAppLeave}
         close={closePanel}
       />
+    );
+  } else if (panel === "update" && update) {
+    const firstLine = (update.body ?? "")
+      .split("\n")
+      .map((l) => l.replace(/[*#`>_-]/g, "").trim())
+      .find((l) => l.length > 0);
+    panelEl = (
+      <div className="panel anchored widget-panel island update-card" role="dialog" aria-label="Update available" style={anchoredStyle("update")}>
+        <div className="widget-panel-body">
+          <div className="update-head">
+            <span className="update-badge" aria-hidden="true">
+              <Icon name="download" />
+            </span>
+            <span className="update-text">
+              <span className="strong">Update available</span>
+              <span className="muted small">
+                Islands Dock {update.version} is ready (you have {update.currentVersion})
+              </span>
+            </span>
+          </div>
+          {firstLine && <span className="small update-notes">{firstLine}</span>}
+          <div className="update-actions">
+            <button
+              className="pill-btn"
+              disabled={updating}
+              onClick={() => {
+                try {
+                  localStorage.setItem(DISMISSED_UPDATE_KEY, update.version);
+                } catch {
+                  /* fine: it'll just ask again next time */
+                }
+                openPanel(null);
+              }}
+            >
+              Later
+            </button>
+            <button className="pill-btn accent" disabled={updating} onClick={startUpdate}>
+              {updating ? "Updating…" : "Update now"}
+            </button>
+          </div>
+          {updating && <span className="muted small">Downloading. The dock will restart on the new version in a moment.</span>}
+        </div>
+      </div>
     );
   } else if (panel === "wifi") {
     panelEl = (

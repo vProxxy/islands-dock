@@ -56,6 +56,7 @@ export const THEMES: {
 
 export type Settings = {
   launchAtStartup: boolean;
+  autoUpdate: boolean;
   replaceTaskbar: boolean;
   hideInFullscreen: boolean;
   autoHide: boolean;
@@ -98,6 +99,7 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   launchAtStartup: true,
+  autoUpdate: true,
   replaceTaskbar: true,
   hideInFullscreen: true,
   autoHide: false,

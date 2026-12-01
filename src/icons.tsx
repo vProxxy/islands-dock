@@ -20,6 +20,25 @@ const paths: Record<string, React.ReactNode> = {
     </>
   ),
   moon: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />,
+  power: (
+    <>
+      <line x1="12" y1="3" x2="12" y2="12" />
+      <path d="M6.3 7a8 8 0 1 0 11.4 0" />
+    </>
+  ),
+  restart: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.3-5.7" />
+      <polyline points="20 4 20 9 15 9" />
+    </>
+  ),
+  signout: (
+    <>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <polyline points="15 8 19 12 15 16" />
+      <line x1="19" y1="12" x2="9" y2="12" />
+    </>
+  ),
   "cloud-sun": (
     <>
       <path d="M12 3v1.5M5.6 5.6l1 1M3 12h1.5M17.4 5.6l-1 1" />

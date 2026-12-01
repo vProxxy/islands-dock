@@ -14,6 +14,9 @@ Download the installer from the [latest release](https://github.com/vProxxy/isla
 and run it. It installs just for you (no admin prompt). The installer isn't code-signed, so
 Windows may say "Windows protected your PC": click **More info → Run anyway**.
 
+From 0.9.0 on, the dock **updates itself**: when a new release comes out, a card pops up above the
++ button offering to install it (you can also check in Settings → Behaviour).
+
 ## What it does
 
 - **Replaces the Windows taskbar** — hides it, reserves the bottom of the screen so maximised
@@ -46,6 +49,20 @@ npm run tauri build   # makes the installer in target\release\bundle\nsis
 ```
 
 The installer is per-user (no admin prompt) and installs to `%LOCALAPPDATA%\Islands Dock`.
+
+### Publishing a release
+
+Bump `version` in `src-tauri/tauri.conf.json`, commit and push, write the release notes to a
+Markdown file, then run:
+
+```powershell
+.\scripts\release.ps1 -NotesFile notes.md
+```
+
+It builds the installer, signs it for the updater, and creates the GitHub release with the
+installer and `latest.json` (which installed docks check for updates). It needs the signing key at
+`%USERPROFILE%\.tauri\islands-dock.key`. Keep a backup of that key: without it, installed docks
+can't be updated automatically.
 
 ### The showcase video
 

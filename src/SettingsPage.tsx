@@ -1,6 +1,8 @@
 // The settings window. Every change is saved straight away and the dock updates live.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
+import { checkNow } from "./updates";
 import { api, type Pin, type StartApp } from "./api";
 import { AppIcon } from "./App";
 import { Icon } from "./icons";
@@ -18,6 +20,31 @@ const SECTIONS = [
   ["clock", "Clock"],
   ["behaviour", "Behaviour"],
 ] as const;
+
+/** "Check for updates now" with the result next to it. */
+function UpdateCheck() {
+  const [status, setStatus] = useState<string>("");
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    getVersion().then(setVersion);
+  }, []);
+  return (
+    <Row label="Version" hint={`You're on ${version || "…"}`}>
+      {status && <span className="s-hint">{status}</span>}
+      <button
+        className="s-btn"
+        onClick={() => {
+          setStatus("Checking…");
+          checkNow()
+            .then((v) => setStatus(v ? `${v} is available: use the + button's right-click menu` : "You're up to date"))
+            .catch(() => setStatus("Couldn't reach GitHub"));
+        }}
+      >
+        Check for updates
+      </button>
+    </Row>
+  );
+}
 
 type Place = { name: string; admin1?: string; country?: string; latitude: number; longitude: number };
 
@@ -476,6 +503,13 @@ export default function SettingsPage() {
               checked={s.launchAtStartup}
               onChange={(launchAtStartup) => update({ launchAtStartup })}
             />
+            <Toggle
+              label="Update automatically"
+              hint="Checks GitHub for new versions now and then. When one's ready, the + button gets a dot and its right-click menu offers the update."
+              checked={s.autoUpdate}
+              onChange={(autoUpdate) => update({ autoUpdate })}
+            />
+            <UpdateCheck />
             <Toggle
               label="Replace the Windows taskbar"
               hint="Hides the taskbar and keeps maximised windows above the dock. Off: the dock sits above the taskbar instead."
