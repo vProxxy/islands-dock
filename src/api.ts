@@ -64,6 +64,10 @@ export type SystemStats = {
   ramUsed: number;
   ramTotal: number;
   drives: { root: string; total: number; free: number }[];
+  /** °C, null when this PC has no readable CPU sensor. */
+  cpuTemp: number | null;
+  /** °C, null without an NVIDIA card. */
+  gpuTemp: number | null;
 };
 export type DownloadItem = { name: string; path: string; modified: number; isDir: boolean; size: number };
 export type ThumbSlot = { hwnd: number; x: number; y: number; w: number; h: number };
@@ -104,7 +108,7 @@ export const api = {
   appName: (exe: string) => invoke<string>("app_name", { exe }),
   keyboardState: () => invoke<KeyboardState>("keyboard_state"),
   setKeyboardLayout: (id: number) => invoke<void>("set_keyboard_layout", { id }),
-  systemStats: () => invoke<SystemStats>("system_stats"),
+  systemStats: (temps = false) => invoke<SystemStats>("system_stats", { temps }),
   downloadsFolder: () => invoke<string | null>("downloads_folder"),
   listDownloads: (limit = 16) => invoke<DownloadItem[]>("list_downloads", { limit }),
   getNote: () => invoke<string>("get_note"),

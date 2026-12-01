@@ -102,6 +102,7 @@ export type Settings = {
   clockSeconds: boolean;
   showQuickToggles: boolean;
   showMicButton: boolean;
+  widgetTemp: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -152,6 +153,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clockSeconds: false,
   showQuickToggles: true,
   showMicButton: false,
+  widgetTemp: true,
 };
 
 export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });

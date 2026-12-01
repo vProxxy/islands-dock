@@ -544,6 +544,7 @@ export default function SettingsPage() {
             )}
             <Toggle label="CPU" checked={s.widgetCpu} onChange={(widgetCpu) => update({ widgetCpu })} />
             <Toggle label="Memory (RAM)" checked={s.widgetRam} onChange={(widgetRam) => update({ widgetRam })} />
+            <Toggle label="Temperature" hint="How hot your processor and graphics card are." checked={s.widgetTemp} onChange={(widgetTemp) => update({ widgetTemp })} />
             <Toggle label="Storage" hint="How full your C: drive is." checked={s.widgetStorage} onChange={(widgetStorage) => update({ widgetStorage })} />
             <Toggle label="Date" hint="Opens a calendar." checked={s.widgetDate} onChange={(widgetDate) => update({ widgetDate })} />
             <Toggle label="Sticky note" checked={s.widgetNote} onChange={(widgetNote) => update({ widgetNote })} />

@@ -74,6 +74,8 @@ pub struct Settings {
     pub show_quick_toggles: bool,
     /// A small microphone mute button in the system island.
     pub show_mic_button: bool,
+    // Widgets added later
+    pub widget_temp: bool,
 }
 
 impl Default for Settings {
@@ -126,6 +128,7 @@ impl Default for Settings {
             clock_seconds: false,
             show_quick_toggles: true,
             show_mic_button: false,
+            widget_temp: true,
         }
     }
 }

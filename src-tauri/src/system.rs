@@ -143,6 +143,10 @@ pub struct SystemStats {
     ram_used: u64,
     ram_total: u64,
     drives: Vec<Drive>,
+    /// °C; null when no CPU temperature source works on this PC (see `temps`).
+    cpu_temp: Option<f64>,
+    /// °C; null without an NVIDIA card.
+    gpu_temp: Option<f64>,
 }
 
 static LAST_CPU: Mutex<Option<(u64, u64)>> = Mutex::new(None);
@@ -151,8 +155,11 @@ fn ft(f: FILETIME) -> u64 {
     ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64
 }
 
+/// `temps`: also report temperatures (only read while the TEMP widget is on).
 #[tauri::command]
-pub fn system_stats() -> SystemStats {
+pub fn system_stats(temps: Option<bool>) -> SystemStats {
+    // Cached by a background thread, so this never waits on WMI or the GPU driver.
+    let t = if temps.unwrap_or(false) { crate::temps::latest() } else { crate::temps::Temps::default() };
     unsafe {
         // CPU: share of time not idle since last time we looked.
         let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
@@ -191,6 +198,8 @@ pub fn system_stats() -> SystemStats {
             ram_used: mem.ullTotalPhys - mem.ullAvailPhys,
             ram_total: mem.ullTotalPhys,
             drives,
+            cpu_temp: t.cpu,
+            gpu_temp: t.gpu,
         }
     }
 }
