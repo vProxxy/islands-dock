@@ -304,16 +304,23 @@ export default function SettingsPage() {
                     role="radio"
                     aria-checked={s.theme === t.id}
                     className={"s-theme" + (s.theme === t.id ? " on" : "")}
-                    onClick={() => update({ theme: t.id })}
+                    onClick={() => update({ theme: t.id, accent: t.accent, roundness: t.roundness })}
                   >
                     <span className={"s-theme-preview" + (t.glass ? " glass" : "")} style={{ background: t.bg }} aria-hidden="true">
-                      <span className="s-theme-island" style={{ background: t.island }}>
-                        <span className="s-theme-dot" style={{ background: s.accent }} />
+                      <span
+                        className="s-theme-island"
+                        style={{
+                          background: t.island,
+                          borderRadius: 2 + (t.roundness / 100) * 9,
+                          boxShadow: t.glow ? `inset 0 0 0 1px rgba(255,255,255,0.18), ${t.glow}` : undefined,
+                        }}
+                      >
+                        <span className="s-theme-dot" style={{ background: t.accent }} />
                         <span className="s-theme-app" />
                         <span className="s-theme-app" />
                         <span className="s-theme-app" />
                       </span>
-                      <span className="s-theme-pill" style={{ background: t.pill }} />
+                      <span className="s-theme-pill" style={{ background: t.pill, borderRadius: 2 + (t.roundness / 100) * 9 }} />
                     </span>
                     <span className="s-theme-name">{t.name}</span>
                   </button>

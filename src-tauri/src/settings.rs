@@ -121,7 +121,10 @@ impl Settings {
         if self.temp_unit != "f" {
             self.temp_unit = "c".into();
         }
-        const THEMES: [&str; 8] = ["dark", "light", "glass", "glass-light", "midnight", "forest", "plum", "graphite"];
+        const THEMES: [&str; 16] = [
+            "dark", "light", "glass", "glass-light", "midnight", "forest", "plum", "graphite", "vinyl", "neon",
+            "tactical", "glass-sunset", "glass-aurora", "terminal", "coffee", "blush",
+        ];
         if !THEMES.contains(&self.theme.as_str()) {
             self.theme = "dark".into();
         }

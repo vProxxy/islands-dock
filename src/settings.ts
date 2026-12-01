@@ -3,18 +3,55 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type ThemeId = "dark" | "light" | "glass" | "glass-light" | "midnight" | "forest" | "plum" | "graphite";
+export type ThemeId =
+  | "dark"
+  | "light"
+  | "glass"
+  | "glass-light"
+  | "midnight"
+  | "forest"
+  | "plum"
+  | "graphite"
+  | "vinyl"
+  | "neon"
+  | "tactical"
+  | "glass-sunset"
+  | "glass-aurora"
+  | "terminal"
+  | "coffee"
+  | "blush";
 
-/** Theme picker data: name, plus the colours its preview card is drawn with. */
-export const THEMES: { id: ThemeId; name: string; bg: string; island: string; pill: string; glass?: boolean }[] = [
-  { id: "dark", name: "Islands", bg: "#0e1422", island: "#1c2538", pill: "#f4f1ea" },
-  { id: "light", name: "Cream", bg: "#ece6da", island: "#fbf8f2", pill: "#1a1f2b" },
-  { id: "glass", name: "Glass", bg: "#3d5a80", island: "rgba(22,28,44,0.42)", pill: "rgba(255,255,255,0.82)", glass: true },
-  { id: "glass-light", name: "Light glass", bg: "#8fb3d9", island: "rgba(255,255,255,0.5)", pill: "rgba(18,24,38,0.85)", glass: true },
-  { id: "midnight", name: "Midnight", bg: "#000000", island: "#101010", pill: "#f4f1ea" },
-  { id: "forest", name: "Forest", bg: "#0b1510", island: "#16261d", pill: "#f1ead8" },
-  { id: "plum", name: "Plum", bg: "#140c1b", island: "#24172f", pill: "#f6e9ef" },
-  { id: "graphite", name: "Graphite", bg: "#dfe2e6", island: "#f4f5f7", pill: "#16191f" },
+/**
+ * Theme picker data: name, the colours its preview card is drawn with, and the accent and
+ * roundness that suit it (applied when you pick it; you can change them afterwards).
+ */
+export const THEMES: {
+  id: ThemeId;
+  name: string;
+  bg: string;
+  island: string;
+  pill: string;
+  accent: string;
+  roundness: number;
+  glass?: boolean;
+  glow?: string;
+}[] = [
+  { id: "dark", name: "Islands", bg: "#0e1422", island: "#1c2538", pill: "#f4f1ea", accent: "#ff7a59", roundness: 100 },
+  { id: "light", name: "Cream", bg: "#ece6da", island: "#fbf8f2", pill: "#1a1f2b", accent: "#ff7a59", roundness: 100 },
+  { id: "glass", name: "Glass", bg: "#3d5a80", island: "rgba(22,28,44,0.42)", pill: "rgba(255,255,255,0.82)", accent: "#7cc4ff", roundness: 100, glass: true },
+  { id: "glass-light", name: "Light glass", bg: "#8fb3d9", island: "rgba(255,255,255,0.5)", pill: "rgba(18,24,38,0.85)", accent: "#ff7a59", roundness: 100, glass: true },
+  { id: "glass-sunset", name: "Sunset glass", bg: "#e07050", island: "rgba(90,30,60,0.28)", pill: "rgba(255,255,255,0.85)", accent: "#ffd166", roundness: 100, glass: true },
+  { id: "glass-aurora", name: "Aurora glass", bg: "#1e4a6a", island: "rgba(120,255,220,0.12)", pill: "rgba(234,255,251,0.9)", accent: "#6ef3c5", roundness: 100, glass: true },
+  { id: "midnight", name: "Midnight", bg: "#000000", island: "#101010", pill: "#f4f1ea", accent: "#ff7a59", roundness: 100 },
+  { id: "forest", name: "Forest", bg: "#0b1510", island: "#16261d", pill: "#f1ead8", accent: "#b6e36b", roundness: 100 },
+  { id: "plum", name: "Plum", bg: "#140c1b", island: "#24172f", pill: "#f6e9ef", accent: "#ff6b9a", roundness: 100 },
+  { id: "graphite", name: "Graphite", bg: "#dfe2e6", island: "#f4f5f7", pill: "#16191f", accent: "#4f7cff", roundness: 100 },
+  { id: "vinyl", name: "Vinyl sleeve", bg: "#1a1210", island: "#221714", pill: "#efe0c6", accent: "#e4572e", roundness: 100 },
+  { id: "neon", name: "Neon arcade", bg: "#0c0618", island: "#140a24", pill: "#19f0ff", accent: "#ff3cc8", roundness: 55, glow: "0 0 10px rgba(255,60,200,0.7)" },
+  { id: "tactical", name: "Tactical", bg: "#1b1d17", island: "#23261d", pill: "#e0a526", accent: "#e0a526", roundness: 6 },
+  { id: "terminal", name: "Terminal", bg: "#050805", island: "#071007", pill: "#39ff14", accent: "#39ff14", roundness: 4, glow: "0 0 8px rgba(57,255,20,0.5)" },
+  { id: "coffee", name: "Coffee", bg: "#2b1d14", island: "#3a2a1f", pill: "#f5e9dc", accent: "#d4a373", roundness: 80 },
+  { id: "blush", name: "Blush", bg: "#f6e3e3", island: "#fff7f6", pill: "#3a1f2a", accent: "#e75480", roundness: 100 },
 ];
 
 export type Settings = {

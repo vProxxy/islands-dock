@@ -21,7 +21,11 @@
   --bar: 76px;
   --icon: 46px;
   --radius-scale: 1;
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  /* Themes can change the type and add a glow around islands. */
+  --font: "Space Grotesk", system-ui, sans-serif;
+  --clock-font: var(--font);
+  --glow: 0 0 0 transparent;
+  font-family: var(--font);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -88,6 +92,136 @@
   --contrast-bg: #16191f;
   --contrast-fg: #f4f5f7;
   --contrast-sub: #b9c0cb;
+}
+
+/* ---------- workshop themes ---------- */
+:root[data-theme="vinyl"] {
+  --ink: #1a1210;
+  --island: #221714;
+  --island-2: #3a2822;
+  --island-border: #3d2a22;
+  --shadow: rgba(0, 0, 0, 0.45);
+  --text: #f3e6d3;
+  --text-2: #dcc9b3;
+  --muted: #b89f86;
+  --contrast-bg: #efe0c6;
+  --contrast-fg: #221714;
+  --contrast-sub: #6b5443;
+  --clock-font: "Fraunces", Georgia, serif;
+}
+:root[data-theme="neon"] {
+  --ink: #0c0618;
+  --island: #140a24;
+  --island-2: #2a1846;
+  --island-border: rgba(255, 60, 200, 0.55);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --glow: 0 0 18px rgba(255, 60, 200, 0.4);
+  --text: #f7eaff;
+  --text-2: #e0cdf5;
+  --muted: #b9a3d9;
+  --contrast-bg: #19f0ff;
+  --contrast-fg: #0c0618;
+  --contrast-sub: #0b3a42;
+}
+:root[data-theme="tactical"] {
+  --ink: #1b1d17;
+  --island: #23261d;
+  --island-2: #353a2b;
+  --island-border: #4a503b;
+  --shadow: rgba(0, 0, 0, 0.45);
+  --text: #e7e3d3;
+  --text-2: #cfcbb8;
+  --muted: #a6a38f;
+  --contrast-bg: #e0a526;
+  --contrast-fg: #1b1d17;
+  --contrast-sub: #4a3a10;
+  --font: "Rajdhani", "Space Grotesk", sans-serif;
+}
+:root[data-theme="terminal"] {
+  --ink: #050805;
+  --island: #071007;
+  --island-2: #0f2410;
+  --island-border: #1f5a22;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --glow: 0 0 14px rgba(57, 255, 20, 0.2);
+  --text: #7dff6a;
+  --text-2: #5fe04d;
+  --muted: #43b23c;
+  --contrast-bg: #39ff14;
+  --contrast-fg: #050805;
+  --contrast-sub: #0f3a0a;
+  --font: "JetBrains Mono", Consolas, monospace;
+}
+:root[data-theme="coffee"] {
+  --ink: #2b1d14;
+  --island: #3a2a1f;
+  --island-2: #4d382a;
+  --island-border: #4a3626;
+  --shadow: rgba(0, 0, 0, 0.4);
+  --text: #f5e9dc;
+  --text-2: #e2d0bd;
+  --muted: #c8ad94;
+  --contrast-bg: #f5e9dc;
+  --contrast-fg: #3a2a1f;
+  --contrast-sub: #7a604a;
+  --clock-font: "Fraunces", Georgia, serif;
+}
+:root[data-theme="blush"] {
+  --ink: #f6e3e3;
+  --island: #fff7f6;
+  --island-2: #f3dfe0;
+  --island-border: #ecc9cd;
+  --shadow: rgba(120, 40, 60, 0.14);
+  --text: #3a1f2a;
+  --text-2: #5a3a46;
+  --muted: #7f5866;
+  --contrast-bg: #3a1f2a;
+  --contrast-fg: #fff7f6;
+  --contrast-sub: #d9b8c2;
+}
+:root[data-theme="glass-sunset"] {
+  --ink: rgba(60, 20, 40, 0.3);
+  --island: rgba(90, 30, 60, 0.28);
+  --island-2: rgba(255, 255, 255, 0.25);
+  --island-border: rgba(255, 255, 255, 0.5);
+  --shadow: rgba(60, 10, 30, 0.25);
+  --text: #ffffff;
+  --text-2: #ffeef4;
+  --muted: #ffe3ec;
+  --contrast-bg: rgba(255, 255, 255, 0.85);
+  --contrast-fg: #5a2340;
+  --contrast-sub: #8a4a66;
+  --panel: rgba(90, 30, 60, 0.88);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 220, 200, 0.22), rgba(255, 255, 255, 0.02) 55%);
+  --text-shadow: 0 1px 2px rgba(60, 10, 30, 0.45);
+}
+:root[data-theme="glass-aurora"] {
+  --ink: rgba(5, 25, 35, 0.35);
+  --island: rgba(120, 255, 220, 0.12);
+  --island-2: rgba(160, 255, 230, 0.22);
+  --island-border: rgba(160, 255, 230, 0.38);
+  --shadow: rgba(0, 20, 30, 0.3);
+  --text: #eafffb;
+  --text-2: #d0f5ee;
+  --muted: #b4e3da;
+  --contrast-bg: rgba(234, 255, 251, 0.9);
+  --contrast-fg: #12324a;
+  --contrast-sub: #3d6a74;
+  --panel: rgba(14, 40, 56, 0.88);
+  --glass-sheen: linear-gradient(180deg, rgba(160, 255, 230, 0.16), rgba(255, 255, 255, 0.02) 55%);
+  --text-shadow: 0 1px 2px rgba(0, 20, 30, 0.5);
+}
+:root[data-theme="glass-sunset"] .settings {
+  background: #2a1422;
+}
+:root[data-theme="glass-sunset"] .s-card {
+  background: #3a1e30;
+}
+:root[data-theme="glass-aurora"] .settings {
+  background: #0e2230;
+}
+:root[data-theme="glass-aurora"] .s-card {
+  background: #15303f;
 }
 
 /* Glass: see-through tinted islands with a bright edge and a soft top sheen.
@@ -231,7 +365,12 @@ input:focus-visible {
 .island {
   background: var(--island);
   border-radius: calc(var(--bar) / 2 * var(--radius-scale) + 4px * (1 - var(--radius-scale)));
-  box-shadow: inset 0 0 0 1px var(--island-border), 0 12px 40px var(--shadow);
+  box-shadow: inset 0 0 0 1px var(--island-border), 0 12px 40px var(--shadow), var(--glow);
+}
+button,
+input,
+textarea {
+  font-family: var(--font);
 }
 
 .launcher-btn {
@@ -517,6 +656,7 @@ input:focus-visible {
   flex: 0 0 auto;
 }
 .clock-time {
+  font-family: var(--clock-font);
   font-size: calc(var(--bar) * 0.45);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
