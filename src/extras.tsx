@@ -755,6 +755,8 @@ export function SoundPanel({
   wantIcons: (t: string[]) => void;
 }) {
   const [names, setNames] = useState<Record<string, string>>({});
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const apps = useMemo(() => audio?.apps ?? [], [audio]);
   useEffect(() => {
     wantIcons(apps.map((a) => a.exe));
@@ -767,6 +769,24 @@ export function SoundPanel({
   const setMaster = (v: number) => {
     setAudio({ ...audio, volume: v });
     api.setVolume(v);
+  };
+  const outputs = audio.outputs ?? [];
+  const mic = audio.mic;
+  const pickOutput = (id: string) => {
+    setError(null);
+    setSwitching(id);
+    api
+      .setDefaultOutput(id)
+      .catch(() => setError("Couldn't switch to that device."))
+      .finally(() => {
+        setSwitching(null);
+        refresh();
+      });
+  };
+  const toggleMic = () => {
+    if (!mic) return;
+    setAudio({ ...audio, mic: { ...mic, muted: !mic.muted } });
+    api.setMicMuted(!mic.muted).finally(refresh);
   };
   return (
     <div className="widget-panel-body">
@@ -791,6 +811,51 @@ export function SoundPanel({
           onChange={(e) => setMaster(Number(e.target.value) / 100)}
         />
       </div>
+      {outputs.length > 1 && (
+        <>
+          <span className="muted small">Play sound through</span>
+          <div className="wifi-list">
+            {outputs.map((d) => (
+              <div key={d.id} className={"wifi-row" + (d.isDefault ? " connected" : "")}>
+                <button
+                  className="wifi-net"
+                  aria-pressed={d.isDefault}
+                  disabled={d.isDefault || switching !== null}
+                  onClick={() => pickOutput(d.id)}
+                >
+                  <Icon name="volume" />
+                  <span className="wifi-name">
+                    <span>{d.name}</span>
+                    {(d.isDefault || switching === d.id) && (
+                      <span className="muted small">{switching === d.id ? "Switching…" : "In use"}</span>
+                    )}
+                  </span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {error && <span className="wifi-error small">{error}</span>}
+      {mic && (
+        <div className="vol-row master">
+          <button
+            className={"round-icon" + (mic.muted ? " mic-muted" : "")}
+            aria-label={mic.muted ? "Unmute microphone" : "Mute microphone"}
+            aria-pressed={mic.muted}
+            onClick={toggleMic}
+          >
+            <Icon name={mic.muted ? "mic-off" : "mic"} />
+          </button>
+          <span className="wifi-name">
+            <span>{mic.name}</span>
+            <span className="muted small">{mic.muted ? "Microphone muted" : "Microphone on"}</span>
+          </span>
+          <button className="pill-btn" onClick={toggleMic}>
+            {mic.muted ? "Unmute" : "Mute"}
+          </button>
+        </div>
+      )}
       {apps.length > 0 && <span className="muted small">Apps</span>}
       {apps.map((a) => (
         <div key={a.exe} className="vol-row">

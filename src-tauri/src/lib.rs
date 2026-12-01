@@ -414,6 +414,8 @@ pub fn run() {
             games::list_games,
             gamemode::game_mode_state,
             gamemode::gpu_stats,
+            audio::set_default_output,
+            audio::set_mic_muted,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

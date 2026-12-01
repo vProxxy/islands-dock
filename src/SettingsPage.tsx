@@ -456,6 +456,12 @@ export default function SettingsPage() {
             <Toggle label="Now playing" checked={s.showNowPlaying} onChange={(showNowPlaying) => update({ showNowPlaying })} />
             <Toggle label="System icons" hint="Tray, Wi-Fi, volume and notifications." checked={s.showSystem} onChange={(showSystem) => update({ showSystem })} />
             <Toggle
+              label="Microphone button"
+              hint="A small mic button next to the volume. Click it to mute or unmute your microphone; it turns solid when muted."
+              checked={s.showMicButton}
+              onChange={(showMicButton) => update({ showMicButton })}
+            />
+            <Toggle
               label="Keyboard layout"
               hint="Shows ENG / US or AU. Click it on the dock to switch."
               checked={s.showLanguage}
