@@ -28,7 +28,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SHAppBarMessage, SetWindowSubclass, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, FindWindowExW, GetMessageW, GetSystemMetrics, GetWindowRect, IsWindowVisible,
+    CallNextHookEx, DispatchMessageW, FindWindowExW, GetClassNameW, GetForegroundWindow, GetMessageW, GetSystemMetrics,
+    GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
     RegisterShellHookWindow, RegisterWindowMessageW, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage,
     HC_ACTION, KBDLLHOOKSTRUCT, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOSIZE,
     SWP_NOZORDER, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE, WH_KEYBOARD_LL, WM_APP, WM_HOTKEY, WM_KEYDOWN,
@@ -52,6 +53,8 @@ static DOCK_HWND: AtomicIsize = AtomicIsize::new(0);
 static RESERVE_PX: AtomicIsize = AtomicIsize::new(0);
 /// Set while a full-screen app (a game) is in front and the dock is hidden for it.
 pub static FULLSCREEN: AtomicBool = AtomicBool::new(false);
+/// What the shell last told us: something full-screen is in front (this includes the desktop).
+static SHELL_SAYS_FULL: AtomicBool = AtomicBool::new(false);
 /// The "Hide during full-screen games" setting.
 pub static HIDE_IN_FULLSCREEN: AtomicBool = AtomicBool::new(true);
 /// While "now" (unix ms) is before this, the real taskbar is allowed to show (tray peek).
@@ -141,6 +144,43 @@ fn set_appbar_pos(hwnd: HWND, height: i32) {
     }
 }
 
+/// True when the window in front is the desktop itself (or the dock). Windows counts the
+/// desktop as a "full-screen app", so without this check the dock vanished whenever every
+/// window was minimised.
+fn desktop_in_front() -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() {
+            return true;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        if pid == std::process::id() {
+            return true;
+        }
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(fg, &mut class) as usize;
+        let class = String::from_utf16_lossy(&class[..n]);
+        ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class.as_str())
+    }
+}
+
+/// Hides the dock while a real full-screen app is in front, and shows it again otherwise.
+/// Called when the shell reports a full-screen change and on every enforcer tick, because the
+/// shell sends no new notice when focus moves from the desktop straight to a game.
+fn update_fullscreen() {
+    let h = DOCK_HWND.load(Ordering::Relaxed);
+    if h == 0 {
+        return;
+    }
+    let full = SHELL_SAYS_FULL.load(Ordering::Relaxed) && HIDE_IN_FULLSCREEN.load(Ordering::Relaxed) && !desktop_in_front();
+    if FULLSCREEN.swap(full, Ordering::Relaxed) != full {
+        unsafe {
+            let _ = ShowWindow(HWND(h as *mut _), if full { SW_HIDE } else { SW_SHOWNOACTIVATE });
+        }
+    }
+}
+
 /// Lets the dock hear about full-screen apps and screen changes from the shell.
 unsafe extern "system" fn dock_subclass(
     hwnd: HWND,
@@ -154,9 +194,8 @@ unsafe extern "system" fn dock_subclass(
         match wp.0 as u32 {
             ABN_POSCHANGED => set_appbar_pos(hwnd, RESERVE_PX.load(Ordering::Relaxed) as i32),
             ABN_FULLSCREENAPP => {
-                let full = lp.0 != 0 && HIDE_IN_FULLSCREEN.load(Ordering::Relaxed);
-                FULLSCREEN.store(full, Ordering::Relaxed);
-                let _ = ShowWindow(hwnd, if full { SW_HIDE } else { SW_SHOWNOACTIVATE });
+                SHELL_SAYS_FULL.store(lp.0 != 0, Ordering::Relaxed);
+                update_fullscreen();
             }
             _ => {}
         }
@@ -449,6 +488,7 @@ fn start_enforcer() {
             if DOCK_HWND.load(Ordering::Relaxed) == 0 {
                 return; // restored
             }
+            update_fullscreen();
             let peeking = now_ms() < PEEK_UNTIL_MS.load(Ordering::Relaxed);
             if peeking {
                 if peek_started_ms == 0 {
