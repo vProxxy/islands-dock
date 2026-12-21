@@ -376,6 +376,8 @@ fn quit_dock(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before anything slow (window, web view): get the Windows taskbar out of sight.
+    taskbar::hide_early();
     tauri::Builder::default()
         // Only ever one dock. Launching it again (Start menu, or its own icon on the dock)
         // opens the settings window instead.
