@@ -449,6 +449,69 @@ pub fn set_reserve(reserve: i32) {
     set_appbar_pos(HWND(h as *mut _), reserve);
 }
 
+/// Set once `take_over` has run, so the early hider knows when replace mode was later turned off.
+static TOOK_OVER: AtomicBool = AtomicBool::new(false);
+
+/// Runs first thing at launch, before the dock's window and web view exist (they take a
+/// second or two at sign-in). If replace mode is on, the Windows taskbar is hidden straight
+/// away and kept hidden every 50 ms for the first 30 s, while Explorer is still starting up
+/// and likes to re-show it. A watchdog is started at once too, so a crash during start-up
+/// still gives the taskbar back.
+pub fn hide_early() {
+    let replace = std::env::var("APPDATA")
+        .ok()
+        .map(|d| PathBuf::from(d).join("com.paul.islandsdock").join("settings.json"))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .map(|v| v.get("replaceTaskbar").and_then(|b| b.as_bool()).unwrap_or(true))
+        .unwrap_or(true); // first run: replace mode is on by default
+    if !replace {
+        return;
+    }
+    // Launching the dock again only opens settings in the running one. That second copy must
+    // not start a watchdog, which would bring the taskbar back as soon as the copy quits.
+    unsafe {
+        use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+        use windows::Win32::System::Threading::CreateMutexW;
+        let first = CreateMutexW(None, false, w!("Local\\IslandsDockRunning")).is_ok()
+            && GetLastError() != ERROR_ALREADY_EXISTS;
+        if !first {
+            return;
+        }
+        // The handle stays open for the life of the process, which is what keeps the name taken.
+    }
+    if !state_file().exists() {
+        let saved = SavedState { original_auto_hide: auto_hide() };
+        let _ = std::fs::write(state_file(), serde_json::to_string(&saved).unwrap_or_default());
+    }
+    set_auto_hide(true);
+    for t in taskbars() {
+        unsafe {
+            let _ = ShowWindow(t, SW_HIDE);
+        }
+    }
+    spawn_watchdog(HWND::default());
+    std::thread::spawn(|| {
+        let started = std::time::Instant::now();
+        while started.elapsed() < Duration::from_secs(30) {
+            // Replace mode was switched off in settings: leave the taskbar alone.
+            if TOOK_OVER.load(Ordering::Relaxed) && DOCK_HWND.load(Ordering::Relaxed) == 0 {
+                return;
+            }
+            if now_ms() >= PEEK_UNTIL_MS.load(Ordering::Relaxed) {
+                for t in taskbars() {
+                    unsafe {
+                        if IsWindowVisible(t).as_bool() {
+                            let _ = ShowWindow(t, SW_HIDE);
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+}
+
 /// Starts replace mode, reserving `reserve` physical px at the bottom.
 /// Must be called on the window's own (main) thread.
 pub fn take_over(dock: HWND, reserve: i32) {
@@ -467,6 +530,7 @@ pub fn take_over(dock: HWND, reserve: i32) {
 
     RESERVE_PX.store(reserve as isize, Ordering::Relaxed);
     DOCK_HWND.store(dock.0 as isize, Ordering::Relaxed);
+    TOOK_OVER.store(true, Ordering::Relaxed);
     unsafe {
         let mut d = abd(dock);
         d.uCallbackMessage = APPBAR_CALLBACK;
@@ -611,7 +675,9 @@ fn spawn_watchdog(dock: HWND) {
         }
     }
     let Ok(me) = std::env::current_exe() else { return };
-    let copy = dir.join(format!("watchdog-{}.exe", std::process::id()));
+    // The early watchdog (no window yet) and the full one each get their own copy.
+    let suffix = if dock.is_invalid() { "early" } else { "dock" };
+    let copy = dir.join(format!("watchdog-{}-{suffix}.exe", std::process::id()));
     if std::fs::copy(&me, &copy).is_err() {
         return;
     }
@@ -629,5 +695,6 @@ pub fn watchdog(pid: u32, dock_hwnd: isize) {
             WaitForSingleObject(h, INFINITE);
         }
     }
-    restore(Some(HWND(dock_hwnd as *mut _)));
+    // 0 = started by `hide_early`, before the dock had a window.
+    restore((dock_hwnd != 0).then(|| HWND(dock_hwnd as *mut _)));
 }

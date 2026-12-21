@@ -227,7 +227,7 @@ const RUN_VALUE: windows::core::PCWSTR = windows::core::w!("IslandsDock");
 /// Adds or removes the dock from Windows' per-user startup list.
 /// Skipped in dev builds, which can't run without the dev server.
 fn set_launch_at_startup(on: bool) {
-    use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, REG_SZ};
     if cfg!(debug_assertions) {
         return;
     }
@@ -242,6 +242,17 @@ fn set_launch_at_startup(on: bool) {
                 REG_SZ.0,
                 Some(cmd.as_ptr() as *const _),
                 (cmd.len() * 2) as u32,
+            );
+            // Windows holds back startup apps for several seconds after sign-in. Turn that
+            // wait off so the dock (and the hidden taskbar) are there as soon as possible.
+            let zero = 0u32;
+            let _ = RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize"),
+                windows::core::w!("StartupDelayInMSec"),
+                REG_DWORD.0,
+                Some(&zero as *const u32 as *const _),
+                4,
             );
         } else {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE);
