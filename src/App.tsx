@@ -940,16 +940,23 @@ export default function App() {
   }, 2000);
 
   const trackKey = useRef("");
+  const askingNowPlaying = useRef(false);
   useInterval(() => {
-    api.nowPlaying().then((n) => {
-      setNp(n);
-      const key = n ? `${n.title}|${n.artist}` : "";
-      if (key !== trackKey.current) {
-        trackKey.current = key;
-        setArt(null);
-        if (n) setTimeout(() => api.nowPlayingArt().then(setArt), 400);
-      }
-    });
+    // If Windows is slow to answer, wait for it rather than piling up more questions.
+    if (askingNowPlaying.current) return;
+    askingNowPlaying.current = true;
+    api
+      .nowPlaying()
+      .then((n) => {
+        setNp(n);
+        const key = n ? `${n.title}|${n.artist}` : "";
+        if (key !== trackKey.current) {
+          trackKey.current = key;
+          setArt(null);
+          if (n) setTimeout(() => api.nowPlayingArt().then(setArt), 400);
+        }
+      })
+      .finally(() => (askingNowPlaying.current = false));
   }, 1000);
 
   /** Opens a panel (or closes with null). `from` is the element it should sit above. */

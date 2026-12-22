@@ -3,6 +3,8 @@
 
 use base64::Engine;
 use serde::Serialize;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -23,8 +25,49 @@ pub struct NowPlaying {
     pub duration: f64,
 }
 
+/// The connection to Windows' media service.
+struct Connection {
+    manager: Option<Manager>,
+    /// After a failure, don't connect again before this.
+    retry_at: Option<Instant>,
+}
+
+static CONNECTION: Mutex<Connection> = Mutex::new(Connection { manager: None, retry_at: None });
+const RETRY_AFTER: Duration = Duration::from_secs(10);
+
+/// The one shared connection, so a poll every second doesn't mean a new connection every second.
+/// (Windows' media service and the dock were once seen with 20,000+ threads each while the
+/// service was stuck; the exact trigger was never reproduced.)
+fn manager() -> windows::core::Result<Manager> {
+    let mut c = CONNECTION.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(m) = &c.manager {
+        return Ok(m.clone());
+    }
+    if c.retry_at.is_some_and(|t| Instant::now() < t) {
+        return Err(windows::core::Error::empty());
+    }
+    match Manager::RequestAsync().and_then(|op| op.get()) {
+        Ok(m) => {
+            *c = Connection { manager: Some(m.clone()), retry_at: None };
+            Ok(m)
+        }
+        Err(e) => {
+            c.retry_at = Some(Instant::now() + RETRY_AFTER);
+            Err(e)
+        }
+    }
+}
+
+/// The app Windows considers "now playing". Errors when there isn't one.
 fn session() -> windows::core::Result<Session> {
-    Manager::RequestAsync()?.get()?.GetCurrentSession()
+    manager()?.GetCurrentSession().inspect_err(|e| {
+        // "Nothing playing" is an error with a success code. A real failure means the
+        // connection is dead (the service restarted), so make a new one after a pause.
+        if e.code().is_err() {
+            *CONNECTION.lock().unwrap_or_else(|e| e.into_inner()) =
+                Connection { manager: None, retry_at: Some(Instant::now() + RETRY_AFTER) };
+        }
+    })
 }
 
 fn read_now_playing() -> windows::core::Result<NowPlaying> {
@@ -85,4 +128,35 @@ pub async fn media_control(action: String) -> Result<(), String> {
         }
     };
     run().map(|_| ()).map_err(|e| e.message().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+
+    fn handles() -> u32 {
+        let mut n = 0;
+        unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut n).unwrap() };
+        n
+    }
+
+    /// Needs a signed-in desktop with a working media service, so it only runs when asked:
+    /// `cargo test --lib polling_reuses_one_connection -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn polling_reuses_one_connection() {
+        let first = manager().expect("connect to the media service");
+        for _ in 0..20 {
+            let _ = read_now_playing();
+        }
+        let before = handles();
+        for _ in 0..300 {
+            let _ = read_now_playing();
+        }
+        let after = handles();
+        println!("handles: {before} -> {after}");
+        assert!(manager().unwrap() == first, "still the same connection");
+        assert!(after < before + 50, "handles grew from {before} to {after}");
+    }
 }
